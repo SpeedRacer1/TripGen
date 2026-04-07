@@ -230,6 +230,7 @@ const App: React.FC = () => {
     setAuthSuccess(null);
     try {
       const result = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+      if (!result.user) throw new Error("No user returned from Google login.");
       const userRef = doc(db, "users", result.user.uid);
       const snap = await getDoc(userRef);
       if (!snap.exists()) {

@@ -1,9 +1,13 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { TripFormData, GeneratedResponse } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
 export const generateItinerary = async (formData: TripFormData, refinementInstructions?: string): Promise<GeneratedResponse> => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not set. Please ensure it is configured in your environment.");
+  }
+  const ai = new GoogleGenAI({ apiKey });
+
   let prompt = `
     Create 2 distinct, adventure-themed travel itinerary options for a trip to ${formData.destination}.
     
