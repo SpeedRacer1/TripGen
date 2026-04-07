@@ -20,7 +20,11 @@ export enum Destination {
   ITALY = "Italy",
   GERMANY = "Germany",
   GREECE = "Greece",
-  SOUTH_KOREA = "South Korea"
+  SOUTH_KOREA = "South Korea",
+  RIO_DE_JANEIRO = "Rio de Janeiro",
+  TURKEY = "Turkey",
+  AUSTRALIA = "Australia",
+  NEW_ZEALAND = "New Zealand"
 }
 
 export interface TravelerInfo {
