@@ -1,0 +1,7 @@
+{
+  "name": "TripGen | AI Travel Planner",
+  "description": "Stop spending hours planning. TripGen uses AI to build personalized travel itineraries based on your interests, budget, and style.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

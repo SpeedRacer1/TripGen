@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    
+    <!-- SEO Meta Tags -->
+    <title>TripGen | AI Travel Planner - Custom Itineraries in Seconds</title>
+    <meta name="title" content="TripGen | AI Travel Planner - Custom Itineraries in Seconds">
+    <meta name="description" content="Stop spending hours planning. TripGen uses AI to build personalized travel itineraries based on your interests, budget, and style. Travel smarter today. Catalog and journal your trips.">
+    <meta name="keywords" content="AI travel planner, personalized itinerary, travel agent AI, TripGen, smart travel planning, vacation generator, travel journal">
+    <meta name="robots" content="index, follow">
+    <meta name="language" content="English">
+
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.json" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script>
+      // Polyfill process for browser environment to prevent Uncaught ReferenceError in SDKs
+      window.process = {
+        env: {
+          NODE_ENV: 'production',
+          API_KEY: '' 
+        }
+      };
+      
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'navy-900': '#0a192f',
+              'navy-800': '#112240',
+              'navy-700': '#233554',
+              'parchment-100': '#fdfbf7',
+              'parchment-200': '#f5f0e1',
+              'gold-500': '#d4af37',
+              'gold-600': '#b4941f',
+              'compass-red': '#aa4444'
+            },
+            fontFamily: {
+              serif: ['"Playfair Display"', 'Georgia', 'serif'],
+              sans: ['"Lato"', 'system-ui', 'sans-serif'],
+            },
+            backgroundImage: {
+              'paper-texture': "url('https://www.transparenttextures.com/patterns/cream-paper.png')",
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      :root {
+        --sat: env(safe-area-inset-top);
+        --sab: env(safe-area-inset-bottom);
+        --sal: env(safe-area-inset-left);
+        --sar: env(safe-area-inset-right);
+      }
+      body {
+        background-color: #f5f0e1;
+        color: #0a192f;
+        /* Prevent rubber-banding on iOS */
+        overscroll-behavior-y: none;
+        -webkit-tap-highlight-color: transparent;
+        /* Disable text selection for app-like feel */
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      /* Allow text selection in inputs */
+      input, textarea {
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      /* Custom scrollbar for table */
+      .custom-scrollbar::-webkit-scrollbar {
+        height: 8px;
+        width: 8px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: #f5f0e1;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #112240;
+        border-radius: 4px;
+      }
+    </style>
+<script type="importmap">
+{
+  "imports": {
+    "@google/genai": "https://esm.sh/@google/genai@^1.38.0",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "react": "https://esm.sh/react@^19.2.3",
+    "firebase/": "https://esm.sh/firebase@^12.8.0/",
+    "@capacitor/cli": "https://esm.sh/@capacitor/cli@^8.0.1",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
+    "vite": "https://esm.sh/vite@^7.3.1",
+    "leaflet": "https://esm.sh/leaflet@^1.9.4",
+    "xlsx": "https://esm.sh/xlsx@^0.18.5"
+  }
+}
+</script>
+</head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(registration => {
+              console.log('SW registered: ', registration);
+            })
+            .catch(registrationError => {
+              console.log('SW registration failed: ', registrationError);
+            });
+        });
+      }
+    </script>
+  </body>
+</html>
