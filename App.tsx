@@ -10,13 +10,21 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { 
   doc, 
-  setDoc, 
   getDoc, 
-  updateDoc, 
-  arrayUnion, 
   collection,
   addDoc
 } from 'firebase/firestore';
+import {
+  ensureUserProfile,
+  loadUserVoyageData,
+  saveUserTrip,
+  deleteUserTrip,
+  createUserJournal,
+  addUserJournalEntry,
+  deleteUserJournal,
+  saveUserSettings,
+} from './services/voyageService';
+import { uploadJournalPhoto } from './services/storageService';
 
 const LOADING_IMAGES = [
   "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2021&auto=format&fit=crop",
@@ -176,14 +184,10 @@ const App: React.FC = () => {
 
   const loadUserData = async (uid: string) => {
     try {
-      const userDocRef = doc(db, "users", uid);
-      const userDocSnap = await getDoc(userDocRef);
-      if (userDocSnap.exists()) {
-        const data = userDocSnap.data();
-        if (data.savedTrips) setSavedTrips(data.savedTrips);
-        if (data.settings) setUserSettings(data.settings);
-        if (data.journals) setJournals(data.journals);
-      }
+      const data = await loadUserVoyageData(uid);
+      setSavedTrips(data.savedTrips);
+      setUserSettings(data.settings);
+      setJournals(data.journals);
     } catch (e) { console.error(e); }
   };
 
@@ -211,11 +215,7 @@ const App: React.FC = () => {
     try {
       const cred = await auth.createUserWithEmailAndPassword(authInput.email, authInput.password);
       if (cred.user) {
-        await setDoc(doc(db, "users", cred.user.uid), {
-          email: cred.user.email,
-          createdAt: Date.now(),
-          savedTrips: [], journals: [], settings: { defaultPreferences: "" }
-        });
+        await ensureUserProfile(cred.user.uid, cred.user.email);
       }
       setView('HOME');
     } catch (error: any) { 
@@ -231,11 +231,7 @@ const App: React.FC = () => {
     try {
       const result = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
       if (!result.user) throw new Error("No user returned from Google login.");
-      const userRef = doc(db, "users", result.user.uid);
-      const snap = await getDoc(userRef);
-      if (!snap.exists()) {
-         await setDoc(userRef, { email: result.user.email, createdAt: Date.now(), savedTrips: [], journals: [], settings: { defaultPreferences: "" } });
-      }
+      await ensureUserProfile(result.user.uid, result.user.email);
       setView('HOME');
     } catch (e: any) { 
         console.error("Google Login Error:", e);
@@ -274,7 +270,9 @@ const App: React.FC = () => {
         refinement && itinerary ? itinerary : undefined
       );
       setItinerary(result);
-    } catch (err) { setError("Failed to generate itinerary."); } finally { setIsLoading(false); }
+    } catch (err: any) {
+      setError(err?.message || "Failed to generate itinerary.");
+    } finally { setIsLoading(false); }
   };
 
   const saveTrip = async () => {
@@ -285,7 +283,7 @@ const App: React.FC = () => {
     setSavedTrips([newTrip, ...savedTrips]);
     setActiveSavedTripId(newTrip.id);
     try { 
-        await updateDoc(doc(db, "users", currentUser.uid), { savedTrips: arrayUnion(newTrip) }); 
+        await saveUserTrip(currentUser.uid, newTrip);
         showToast("Trip saved to your profile.");
     } catch (e) { 
         setSavedTrips(prevTrips);
@@ -303,14 +301,16 @@ const App: React.FC = () => {
         title: "Delete Trip?",
         message: "This trip will be permanently removed. Are you sure?",
         onConfirm: async () => {
+            const prevTrips = savedTrips;
             const updatedTrips = savedTrips.filter(t => t.id !== tripId);
             setSavedTrips(updatedTrips);
             
             try {
-              await updateDoc(doc(db, "users", currentUser.uid), { savedTrips: updatedTrips });
+              await deleteUserTrip(currentUser.uid, tripId);
               showToast("Trip deleted.");
             } catch (error) {
               console.error("Failed to delete trip", error);
+              setSavedTrips(prevTrips);
               showToast("Failed to delete trip.");
             }
         }
@@ -325,14 +325,16 @@ const App: React.FC = () => {
         title: "Delete Journal?",
         message: "All entries within this journal will be destroyed. This cannot be undone.",
         onConfirm: async () => {
+            const prevJournals = journals;
             const updatedJournals = journals.filter(j => j.id !== journalId);
             setJournals(updatedJournals);
 
             try {
-                await updateDoc(doc(db, "users", currentUser.uid), { journals: updatedJournals });
+                await deleteUserJournal(currentUser.uid, journalId);
                 showToast("Journal deleted.");
             } catch (error) {
                 console.error("Failed to delete journal", error);
+                setJournals(prevJournals);
                 showToast("Failed to delete journal.");
             }
         }
@@ -565,24 +567,31 @@ const App: React.FC = () => {
                     const updated = [newJ, ...journals];
                     setJournals(updated);
                     try {
-                        await updateDoc(doc(db, "users", currentUser.uid), { journals: updated });
+                        await createUserJournal(currentUser.uid, newJ);
                     } catch (e) {
                         console.error("Failed to create journal", e);
                         setJournals(prevJournals);
                         showToast("Failed to create journal.");
                     }
                 }}
-                onAddEntry={async (jid, entry) => {
+                onAddEntry={async (jid, entry, imageFile) => {
                     if (!currentUser) return;
                     const prevJournals = journals;
-                    const updated = journals.map(j => j.id === jid ? { ...j, entries: [entry, ...j.entries] } : j);
-                    setJournals(updated);
                     try {
-                        await updateDoc(doc(db, "users", currentUser.uid), { journals: updated });
+                        let entryToSave = entry;
+                        if (imageFile) {
+                            const downloadUrl = await uploadJournalPhoto(currentUser.uid, jid, entry.id, imageFile);
+                            entryToSave = { ...entry, image: downloadUrl };
+                        }
+                        const updated = journals.map(j => j.id === jid ? { ...j, entries: [entryToSave, ...j.entries] } : j);
+                        setJournals(updated);
+                        await addUserJournalEntry(currentUser.uid, jid, entryToSave);
+                        showToast("Journal entry saved.");
                     } catch (e) {
                         console.error("Failed to save journal entry", e);
                         setJournals(prevJournals);
-                        showToast("Failed to save entry (photo may be too large).");
+                        showToast("Failed to save entry. Please try again.");
+                        throw e;
                     }
                 }}
                 onDeleteJournal={handleDeleteJournal}
@@ -658,7 +667,7 @@ const App: React.FC = () => {
                                 placeholder="e.g. No seafood, prefer trains..."
                             />
                             <div className="flex justify-end">
-                                <button onClick={() => { updateDoc(doc(db, "users", currentUser.uid), { settings: userSettings }); showToast("Preferences saved."); }} className="w-full md:w-auto bg-navy-900 text-gold-500 px-8 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 shadow-lg transition-all">Save Changes</button>
+                                <button onClick={async () => { try { await saveUserSettings(currentUser.uid, userSettings); showToast("Preferences saved."); } catch (e) { console.error(e); showToast("Failed to save preferences."); } }} className="w-full md:w-auto bg-navy-900 text-gold-500 px-8 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 shadow-lg transition-all">Save Changes</button>
                             </div>
                          </>
                     ) : (

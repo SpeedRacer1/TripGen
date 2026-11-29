@@ -1,6 +1,8 @@
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { getFirestore } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
+import { getFunctions } from "firebase/functions";
 
 // Config configured from user provided snippet
 const firebaseConfig = {
@@ -24,3 +26,7 @@ export const auth = app.auth();
 
 // Initialize Firestore (Modular, passing compat app)
 export const db = getFirestore(app);
+
+// Initialize Storage & Cloud Functions (Modular)
+export const storage = getStorage(app);
+export const functions = getFunctions(app);

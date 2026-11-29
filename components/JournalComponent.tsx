@@ -4,7 +4,7 @@ import { JournalEntry, Journal } from '../types';
 interface JournalComponentProps {
   journals: Journal[];
   onCreateJournal: (title: string) => void;
-  onAddEntry: (journalId: string, entry: JournalEntry) => void;
+  onAddEntry: (journalId: string, entry: JournalEntry, imageFile?: File | null) => Promise<void> | void;
   onDeleteJournal: (journalId: string) => void;
   currentUser: any;
   onLoginRequest: () => void;
@@ -24,10 +24,12 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
   
   // New Entry Modal State
   const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
+  const [isSavingEntry, setIsSavingEntry] = useState(false);
 
   // Entry State
   const [journalText, setJournalText] = useState("");
-  const [journalImage, setJournalImage] = useState<string | null>(null);
+  const [journalImagePreview, setJournalImagePreview] = useState<string | null>(null);
+  const [journalImageFile, setJournalImageFile] = useState<File | null>(null);
   const [journalLocation, setJournalLocation] = useState<{lat: number, lng: number, label: string} | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,14 +44,22 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
     }
   };
 
+  const clearSelectedImage = () => {
+    if (journalImagePreview) {
+      URL.revokeObjectURL(journalImagePreview);
+    }
+    setJournalImagePreview(null);
+    setJournalImageFile(null);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setJournalImage(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      if (journalImagePreview) {
+        URL.revokeObjectURL(journalImagePreview);
+      }
+      setJournalImageFile(file);
+      setJournalImagePreview(URL.createObjectURL(file));
     }
   };
 
@@ -75,31 +85,32 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
     });
   };
 
-  const handleSaveEntry = () => {
-    if ((!journalText.trim() && !journalImage) || !selectedJournalId) return;
+  const handleSaveEntry = async () => {
+    if ((!journalText.trim() && !journalImageFile) || !selectedJournalId || isSavingEntry) return;
     
-    // Create entry object
+    // Create entry object (image URL is populated by parent after Firebase Storage upload)
     const newEntry: JournalEntry = {
       id: Date.now().toString(),
       timestamp: Date.now(),
       text: journalText
     };
 
-    if (journalImage) {
-      newEntry.image = journalImage;
-    }
-
     if (journalLocation) {
       newEntry.location = journalLocation;
     }
 
-    onAddEntry(selectedJournalId, newEntry);
+    setIsSavingEntry(true);
+    try {
+      await onAddEntry(selectedJournalId, newEntry, journalImageFile);
 
-    // Reset Form & Close Modal
-    setJournalText("");
-    setJournalImage(null);
-    setJournalLocation(null);
-    setIsEntryModalOpen(false);
+      // Reset Form & Close Modal
+      setJournalText("");
+      clearSelectedImage();
+      setJournalLocation(null);
+      setIsEntryModalOpen(false);
+    } finally {
+      setIsSavingEntry(false);
+    }
   };
 
   // Theme configuration for the stacked cards
@@ -334,7 +345,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                             </button>
                             <button 
                                 onClick={() => fileInputRef.current?.click()}
-                                className={`p-2 rounded-full transition-colors ${journalImage ? 'text-blue-500 bg-blue-50' : 'text-gray-400 hover:bg-gray-200'}`}
+                                className={`p-2 rounded-full transition-colors ${journalImagePreview ? 'text-blue-500 bg-blue-50' : 'text-gray-400 hover:bg-gray-200'}`}
                                 title="Add Photo"
                             >
                                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
@@ -361,11 +372,11 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                             </div>
                         )}
                         
-                        {journalImage && (
+                        {journalImagePreview && (
                             <div className="mb-4 relative rounded-xl overflow-hidden group">
-                                <img src={journalImage} alt="Preview" className="w-full h-48 object-cover" />
+                                <img src={journalImagePreview} alt="Preview" className="w-full h-48 object-cover" />
                                 <button 
-                                    onClick={() => setJournalImage(null)}
+                                    onClick={clearSelectedImage}
                                     className="absolute top-2 right-2 bg-black/50 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                                 >
                                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -386,10 +397,10 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                     <div className="p-4 bg-gray-50 border-t border-gray-100">
                         <button 
                             onClick={handleSaveEntry}
-                            disabled={!journalText.trim() && !journalImage}
+                            disabled={(!journalText.trim() && !journalImageFile) || isSavingEntry}
                             className="w-full bg-navy-900 text-gold-500 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 disabled:opacity-50 transition-all shadow-md"
                         >
-                            Log Entry
+                            {isSavingEntry ? 'Saving Entry...' : 'Log Entry'}
                         </button>
                     </div>
 
