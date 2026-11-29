@@ -8,9 +8,6 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
   },
-  define: {
-    'process.env.GEMINI_API_KEY': JSON.stringify(process.env.GEMINI_API_KEY)
-  },
   server: {
     port: 3000
   }

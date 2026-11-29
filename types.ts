@@ -97,7 +97,7 @@ export interface JournalEntry {
   id: string;
   timestamp: number;
   text: string;
-  image?: string; // Base64 string
+  image?: string; // Firebase Storage URL (or legacy Base64 string)
   location?: {
     lat: number;
     lng: number;

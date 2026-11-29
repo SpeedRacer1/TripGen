@@ -1,0 +1,42 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedInUser(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // User profile & private subcollections (trips, journals, entries)
+    match /users/{uid} {
+      allow read, write: if isSignedInUser(uid);
+
+      match /trips/{tripId} {
+        allow read, write: if isSignedInUser(uid);
+      }
+
+      match /journals/{journalId} {
+        allow read, write: if isSignedInUser(uid);
+
+        match /entries/{entryId} {
+          allow read, write: if isSignedInUser(uid);
+        }
+      }
+    }
+
+    // Public shared trip snapshots (#trip={id})
+    match /shared_trips/{tripId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll(['formData', 'response', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    // Internal rate limiting collection (Cloud Functions Admin SDK only)
+    match /rate_limits/{docId} {
+      allow read, write: if false;
+    }
+  }
+}
