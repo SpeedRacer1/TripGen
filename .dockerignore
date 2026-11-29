@@ -1,0 +1,8 @@
+node_modules
+dist
+functions
+.git
+.github
+*.log
+.env
+.env.*
