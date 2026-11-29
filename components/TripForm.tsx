@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { TripFormData, Destination, AdventureMode, UserSettings } from '../types';
+import {
+  TripFormData,
+  AdventureMode,
+  UserSettings,
+  TripPace,
+  TripBudget,
+  TRIP_PACES,
+  TRIP_BUDGETS,
+} from '../types';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -8,6 +16,26 @@ interface TripFormProps {
   isLoading: boolean;
   userSettings: UserSettings;
 }
+
+const DESTINATION_EXAMPLES = [
+  'Tokyo & Kyoto, Japan',
+  'Amalfi Coast, Italy',
+  'Lisbon & Porto, Portugal',
+  'Banff & Jasper, Canada',
+  'Reykjavik & South Coast, Iceland',
+];
+
+const PACE_META: Record<TripPace, { caption: string }> = {
+  Relaxed: { caption: 'Unhurried' },
+  Balanced: { caption: 'Steady' },
+  Packed: { caption: 'Full Sail' },
+};
+
+const BUDGET_META: Record<TripBudget, { symbol: string }> = {
+  Budget: { symbol: '$' },
+  'Mid-Range': { symbol: '$$' },
+  Luxury: { symbol: '$$$' },
+};
 
 const ADVENTURE_ICONS: Record<AdventureMode, React.ReactNode> = {
   [AdventureMode.FAMILY]: (
@@ -26,7 +54,10 @@ const ADVENTURE_ICONS: Record<AdventureMode, React.ReactNode> = {
 
 export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSubmit, isLoading, userSettings }) => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
-  
+
+  const selectedPace: TripPace = formData.pace || 'Balanced';
+  const selectedBudget: TripBudget = formData.budget || 'Mid-Range';
+
   // Auto-fill preferences if empty and settings exist
   useEffect(() => {
     if (!formData.preferences && userSettings.defaultPreferences) {
@@ -48,15 +79,15 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
 
   const validateAndSubmit = () => {
     const newErrors: { [key: string]: string } = {};
-    
-    if (!formData.destination) {
-      newErrors.destination = "Please select a destination.";
+
+    if (!formData.destination.trim() || formData.destination.trim().length < 2) {
+      newErrors.destination = "Enter a city, region, or multi-city route.";
     }
-    
+
     if (!formData.startDate) {
       newErrors.startDate = "Required";
     }
-    
+
     if (!formData.endDate) {
       newErrors.endDate = "Required";
     }
@@ -74,7 +105,7 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
 
   const handleTravelerCount = (delta: number) => {
     const newCount = Math.max(1, Math.min(20, formData.travelers.count + delta));
-    
+
     const currentAges = formData.travelers.ages.split(',').map(s => s.trim()).filter(s => s);
     let newAges: string[] = [];
 
@@ -86,8 +117,8 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
 
     setFormData(prev => ({
       ...prev,
-      travelers: { 
-        count: newCount, 
+      travelers: {
+        count: newCount,
         ages: newAges.join(', ')
       }
     }));
@@ -109,7 +140,7 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
   return (
     <div className="max-w-xl mx-auto perspective-1000 animate-fade-in-up">
        <div className="bg-white rounded-[2.5rem] shadow-2xl overflow-hidden relative border border-white/20">
-          
+
           {/* Header - Compacted for Mobile */}
           <div className="bg-navy-900 p-6 pt-6 pb-10 md:p-8 md:pt-8 md:pb-12 relative overflow-hidden text-center">
              {/* Decorative background elements */}
@@ -120,41 +151,63 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                    <svg className="w-24 h-24 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="0.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
                 </div>
              </div>
-             
+
              <div className="relative z-10">
                 <span className="inline-block py-1 px-3 rounded-full bg-white/10 text-gold-500 text-[10px] font-bold uppercase tracking-[0.2em] mb-1 backdrop-blur-md border border-white/10 shadow-lg">
-                    AI Trip Planner
+                    AI Voyage Planner
                 </span>
                 <h2 className="text-2xl md:text-3xl font-serif font-bold text-white tracking-tight leading-tight">
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-gold-400 to-amber-200">New Adventure</span>
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-gold-400 to-amber-200">Chart Your Course</span>
                 </h2>
              </div>
           </div>
 
           {/* Form Body - Overlapping header */}
           <div className="relative z-20 -mt-8 md:-mt-6 px-4 pb-6 md:px-10 md:pb-10 space-y-4 md:space-y-6">
-             
-             {/* Destination Input - Ticket Style */}
+
+             {/* Free-Text Destination Input - Ticket Style */}
              <div>
                  <div className={`bg-white p-2 rounded-3xl shadow-lg border transition-colors ${errors.destination ? 'border-red-400 bg-red-50' : 'border-gray-100'}`}>
                     <div className="relative group">
-                        <div className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${errors.destination ? 'text-red-400' : 'text-navy-300 group-focus-within:text-gold-500'}`}>
+                        <div className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors pointer-events-none ${errors.destination ? 'text-red-400' : 'text-navy-700/50 group-focus-within:text-gold-500'}`}>
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         </div>
-                        <select 
+                        <input
+                            type="text"
                             value={formData.destination}
                             onChange={(e) => handleChange('destination', e.target.value)}
-                            className="w-full bg-transparent hover:bg-white/50 focus:bg-white text-navy-900 font-serif font-bold text-base md:text-xl py-3 md:py-4 pl-14 pr-10 rounded-2xl appearance-none outline-none border-2 border-transparent focus:border-gold-500 transition-all cursor-pointer"
-                        >
-                            <option value="" disabled>Select Region...</option>
-                            {Object.values(Destination).map(dest => (
-                                <option key={dest} value={dest}>{dest}</option>
-                            ))}
-                        </select>
-                        <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
+                            placeholder="City, region, or route (e.g. Tokyo & Kyoto)"
+                            aria-label="Destination"
+                            className="w-full min-h-[52px] bg-transparent hover:bg-white/50 focus:bg-white text-navy-900 font-serif font-bold text-base md:text-xl py-3 md:py-4 pl-14 pr-10 rounded-2xl outline-none border-2 border-transparent focus:border-gold-500 transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400 placeholder:text-sm md:placeholder:text-base"
+                        />
+                        {formData.destination && (
+                          <button
+                            type="button"
+                            onClick={() => handleChange('destination', '')}
+                            aria-label="Clear destination"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center text-gray-400 hover:text-navy-900 hover:bg-gray-100 transition-colors"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                          </button>
+                        )}
                     </div>
+                 </div>
+                 {/* Quick inspiration chips */}
+                 <div className="flex gap-2 overflow-x-auto no-scrollbar pt-2.5 pb-1 px-1">
+                    {DESTINATION_EXAMPLES.map((example) => (
+                      <button
+                        key={example}
+                        type="button"
+                        onClick={() => handleChange('destination', example)}
+                        className={`shrink-0 px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold transition-all border ${
+                          formData.destination === example
+                            ? 'bg-navy-900 text-gold-500 border-navy-900 shadow-sm'
+                            : 'bg-parchment-100 text-navy-700 border-parchment-200 hover:border-gold-500 hover:bg-white'
+                        }`}
+                      >
+                        {example}
+                      </button>
+                    ))}
                  </div>
                  {errors.destination && <p className="text-red-500 text-xs font-bold ml-4 mt-1 animate-fade-in">{errors.destination}</p>}
              </div>
@@ -164,7 +217,7 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                  <div className="flex flex-col">
                      <div className={`bg-gray-50 p-3 rounded-3xl border transition-all group ${errors.startDate ? 'border-red-400 bg-red-50' : 'border-gray-100 focus-within:ring-2 focus-within:ring-gold-500 focus-within:bg-white'}`}>
                         <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ml-1 transition-colors ${errors.startDate ? 'text-red-400' : 'text-gray-400 group-focus-within:text-gold-600'}`}>Departure</label>
-                        <input 
+                        <input
                             type="date"
                             value={formData.startDate}
                             onChange={(e) => handleChange('startDate', e.target.value)}
@@ -173,11 +226,11 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                      </div>
                      {errors.startDate && <p className="text-red-500 text-[10px] font-bold ml-3 mt-1 animate-fade-in">{errors.startDate}</p>}
                  </div>
-                 
+
                  <div className="flex flex-col">
                      <div className={`bg-gray-50 p-3 rounded-3xl border transition-all group ${errors.endDate ? 'border-red-400 bg-red-50' : 'border-gray-100 focus-within:ring-2 focus-within:ring-gold-500 focus-within:bg-white'}`}>
                         <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ml-1 transition-colors ${errors.endDate ? 'text-red-400' : 'text-gray-400 group-focus-within:text-gold-600'}`}>Return</label>
-                        <input 
+                        <input
                             type="date"
                             value={formData.endDate}
                             onChange={(e) => handleChange('endDate', e.target.value)}
@@ -188,24 +241,81 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                  </div>
              </div>
 
+             {/* Pace & Budget Selectors */}
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-dashed border-gray-200 pt-4">
+                <div>
+                  <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Pace</label>
+                  <div className="grid grid-cols-3 gap-1.5 bg-parchment-100 p-1.5 rounded-2xl border border-parchment-200">
+                    {TRIP_PACES.map((pace) => {
+                      const active = selectedPace === pace;
+                      return (
+                        <button
+                          key={pace}
+                          type="button"
+                          onClick={() => handleChange('pace', pace)}
+                          className={`min-h-[44px] px-2 py-2 rounded-xl flex flex-col items-center justify-center transition-all ${
+                            active
+                              ? 'bg-navy-900 text-gold-500 shadow-md'
+                              : 'text-navy-700 hover:bg-white/80'
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold tracking-wide leading-tight">{pace}</span>
+                          <span className={`text-[9px] uppercase tracking-wider mt-0.5 ${active ? 'text-white/70' : 'text-gray-400'}`}>
+                            {PACE_META[pace].caption}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Budget</label>
+                  <div className="grid grid-cols-3 gap-1.5 bg-parchment-100 p-1.5 rounded-2xl border border-parchment-200">
+                    {TRIP_BUDGETS.map((budget) => {
+                      const active = selectedBudget === budget;
+                      return (
+                        <button
+                          key={budget}
+                          type="button"
+                          onClick={() => handleChange('budget', budget)}
+                          className={`min-h-[44px] px-2 py-2 rounded-xl flex flex-col items-center justify-center transition-all ${
+                            active
+                              ? 'bg-navy-900 text-gold-500 shadow-md'
+                              : 'text-navy-700 hover:bg-white/80'
+                          }`}
+                        >
+                          <span className="text-[11px] font-bold tracking-wide leading-tight">{budget}</span>
+                          <span className={`text-[10px] font-bold mt-0.5 ${active ? 'text-white/80' : 'text-gray-400'}`}>
+                            {BUDGET_META[budget].symbol}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+             </div>
+
              {/* Travelers Counter Section */}
              <div className="border-t border-dashed border-gray-200 pt-4">
                 <div className="flex items-center justify-between mb-3">
                     <div>
-                        <label className="text-xs font-bold text-navy-900 uppercase tracking-widest block">Travel Party</label>
-                        <span className="text-[10px] text-gray-400 font-bold">Who is coming?</span>
+                        <label className="text-xs font-bold text-navy-900 uppercase tracking-widest block">Crew Size</label>
+                        <span className="text-[10px] text-gray-400 font-bold">Who is coming aboard?</span>
                     </div>
                     <div className="flex items-center gap-3 bg-gray-100 rounded-full p-1.5 shadow-inner">
-                        <button 
+                        <button
+                            type="button"
                             onClick={() => handleTravelerCount(-1)}
-                            className="w-8 h-8 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
+                            className="w-11 h-11 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4"></path></svg>
                         </button>
                         <span className="w-8 text-center font-bold text-navy-900 text-lg">{formData.travelers.count}</span>
-                        <button 
+                        <button
+                            type="button"
                             onClick={() => handleTravelerCount(1)}
-                            className="w-8 h-8 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
+                            className="w-11 h-11 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
                         </button>
@@ -247,29 +357,26 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                         const isSelected = formData.mode === mode;
                         return (
                             <label key={mode} className="cursor-pointer group relative flex flex-col items-center justify-center w-1/4">
-                               <input 
-                                type="radio" 
-                                name="adventureMode" 
+                               <input
+                                type="radio"
+                                name="adventureMode"
                                 value={mode}
                                 checked={isSelected}
                                 onChange={(e) => handleChange('mode', e.target.value)}
                                 className="sr-only"
                               />
-                              <div className={`w-12 h-12 md:w-14 md:h-14 rounded-full flex items-center justify-center shadow-sm transition-all duration-300 border-2 
-                                ${isSelected 
-                                    ? 'bg-navy-900 text-gold-500 border-navy-900 scale-110 shadow-lg' 
+                              <div className={`w-12 h-12 md:w-14 md:h-14 rounded-full flex items-center justify-center shadow-sm transition-all duration-300 border-2
+                                ${isSelected
+                                    ? 'bg-navy-900 text-gold-500 border-navy-900 scale-110 shadow-lg'
                                     : 'bg-white text-gray-400 border-transparent group-hover:border-gray-200 group-hover:text-navy-900'
                                 }`}>
                                 <div className="transform scale-90 md:scale-100">
                                     {ADVENTURE_ICONS[mode]}
                                 </div>
                               </div>
-                              
-                              {/* Tooltip */}
-                              <div className="absolute -top-12 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-navy-900 text-gold-500 text-[10px] font-bold uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-300 transform group-hover:-translate-y-1 pointer-events-none shadow-xl border border-gold-500/20 z-10 whitespace-nowrap">
-                                  {mode}
-                                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-navy-900 rotate-45 border-b border-r border-gold-500/20"></div>
-                              </div>
+                              <span className={`mt-2 text-[10px] font-bold text-center leading-tight transition-colors ${isSelected ? 'text-navy-900' : 'text-gray-400'}`}>
+                                {mode}
+                              </span>
                             </label>
                         );
                     })}
@@ -280,26 +387,27 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
              <div>
                 <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Travel Notes & Preferences</label>
                 <div className="relative group">
-                    <textarea 
+                    <textarea
                         value={formData.preferences}
                         onChange={(e) => handleChange('preferences', e.target.value)}
-                        placeholder="e.g. Loves history, allergic to shellfish..."
+                        placeholder="e.g. Loves history, scenic trains, vegetarian-friendly..."
                         rows={2}
-                        className="w-full bg-parchment-100 border-2 border-transparent focus:border-gold-500 rounded-2xl p-4 text-base text-navy-800 placeholder-navy-300/50 resize-none transition-all shadow-inner group-hover:bg-parchment-200/50 focus:bg-white"
+                        className="w-full bg-parchment-100 border-2 border-transparent focus:border-gold-500 rounded-2xl p-4 text-base text-navy-800 placeholder-navy-700/40 resize-none transition-all shadow-inner group-hover:bg-parchment-200/50 focus:bg-white"
                     />
-                    <div className="absolute bottom-3 right-3 text-navy-300 group-focus-within:text-gold-500 transition-colors">
+                    <div className="absolute bottom-3 right-3 text-navy-700/40 group-focus-within:text-gold-500 transition-colors">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                     </div>
                 </div>
              </div>
 
              {/* Submit Button */}
-             <button 
+             <button
+                type="button"
                 onClick={validateAndSubmit}
                 disabled={isLoading}
-                className={`w-full py-4 rounded-xl text-xs font-bold tracking-[0.2em] uppercase shadow-lg transform transition-all duration-300
-                  ${isLoading 
-                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed' 
+                className={`w-full min-h-[52px] py-4 rounded-xl text-xs font-bold tracking-[0.2em] uppercase shadow-lg transform transition-all duration-300
+                  ${isLoading
+                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                     : 'bg-navy-900 text-gold-500 hover:bg-navy-800 hover:-translate-y-1 hover:shadow-xl active:translate-y-0'}`}
               >
                 {isLoading ? (
@@ -310,7 +418,7 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
                     </svg>
                     Calibrating...
                   </span>
-                ) : 'Generate Itinerary'}
+                ) : 'Chart Voyage'}
               </button>
 
           </div>
