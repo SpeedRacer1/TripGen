@@ -1,12 +1,14 @@
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { GoogleGenAI, Type } from "@google/genai";
 import * as crypto from "crypto";
 
 initializeApp();
 const db = getFirestore();
+const adminAuth = getAuth();
 
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 
@@ -31,6 +33,11 @@ interface GenerateItineraryRequest {
   formData: TripFormData;
   refinementInstructions?: string;
   previousItinerary?: unknown;
+  optionNumber?: 1 | 2;
+  existingOptionContext?: {
+    tripTitle: string;
+    summary: string;
+  };
 }
 
 function getTodayUtcKey(): string {
@@ -81,6 +88,77 @@ async function enforceRateLimit(
   });
 }
 
+function buildSingleOptionPrompt(
+  formData: TripFormData,
+  optionNumber: 1 | 2,
+  refinementInstructions?: string,
+  previousItinerary?: unknown,
+  existingOptionContext?: { tripTitle: string; summary: string },
+  ndjsonMode = false
+): string {
+  let prompt = `
+Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${formData.destination}.
+
+Trip Details:
+- Dates: ${formData.startDate} to ${formData.endDate}
+- Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
+- Adventure Mode: ${formData.mode}
+- Specific Likes/Dislikes: ${formData.preferences || "None specified"}
+
+CRITICAL REQUIREMENTS:
+1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty.
+2. Provide estimated Latitude and Longitude (numbers) for EVERY activity.
+3. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) for this itinerary.
+4. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
+5. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
+`;
+
+  if (optionNumber === 2 && existingOptionContext) {
+    prompt += `
+ALTERNATIVE OPTION REQUIREMENT:
+The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).
+Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, pacing, and vibe while still fitting the trip details.
+`;
+  }
+
+  if (refinementInstructions) {
+    prompt += `
+REFINEMENT INSTRUCTIONS:
+Adjust the previous itinerary strictly according to this user feedback while keeping what already works well:
+"${refinementInstructions}"
+`;
+    if (previousItinerary) {
+      prompt += `
+PREVIOUS ITINERARY (JSON):
+${JSON.stringify(previousItinerary)}
+`;
+    }
+  }
+
+  if (ndjsonMode) {
+    prompt += `
+OUTPUT FORMAT (STRICT NDJSON — ONE SINGLE-LINE JSON OBJECT PER LINE, NO MARKDOWN FENCES, NO EXTRA TEXT):
+Emit lines in this EXACT order so the UI can stream progressively:
+
+Line 1 (overview + travelTips):
+{"type":"overview","tripTitle":"...","summary":"...","travelTips":{"weatherExpectations":"...","whatToPack":["..."],"typicalPricing":"...","languageAndEtiquette":"...","moneySavingTips":"...","foodAndDrink":"..."}}
+
+Lines 2..N (one line per day of the trip, in chronological order):
+{"type":"day","day":{"date":"YYYY-MM-DD","day":"Day 1","mainTransport":"...","morning":[{"title":"...","description":"...","location":"...","coordinates":{"lat":0.0,"lng":0.0},"link":"https://..."}],"afternoon":[...],"evening":[...]}}
+
+Next line (accommodations):
+{"type":"accommodations","accommodations":[{"name":"...","type":"Budget","description":"...","estimatedCost":"..."},{"name":"...","type":"Mid-Range","description":"...","estimatedCost":"..."},{"name":"...","type":"Luxury","description":"...","estimatedCost":"..."}]}
+
+Final line (resources):
+{"type":"resources","resources":[{"title":"...","url":"https://...","source":"Reddit"},{"title":"...","url":"https://...","source":"TripAdvisor"},{"title":"...","url":"https://...","source":"Official"}]}
+
+Every line MUST be valid single-line JSON with no line breaks inside a JSON object. Do NOT wrap in \`\`\`json or arrays.
+`;
+  }
+
+  return prompt;
+}
+
 const activityItemSchema = {
   type: Type.OBJECT,
   properties: {
@@ -100,7 +178,7 @@ const activityItemSchema = {
   required: ["title", "description", "location", "link", "coordinates"],
 };
 
-const itineraryResponseSchema = {
+const singleOptionResponseSchema = {
   type: Type.OBJECT,
   properties: {
     options: {
@@ -203,12 +281,170 @@ const itineraryResponseSchema = {
   required: ["options"],
 };
 
+function tryParseJsonLine(line: string): Record<string, unknown> | null {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith("```")) return null;
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  try {
+    return JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Streaming SSE endpoint (Optimization 1: single option on demand + Optimization 2: progressive streaming).
+ */
+export const generateItineraryStream = onRequest(
+  {
+    cors: true,
+    secrets: [geminiApiKey],
+    timeoutSeconds: 120,
+    memory: "512MiB",
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "Method not allowed" });
+      return;
+    }
+
+    const data = req.body as GenerateItineraryRequest | undefined;
+    if (!data?.formData) {
+      res.status(400).json({ error: "Missing trip formData." });
+      return;
+    }
+
+    const {
+      formData,
+      refinementInstructions,
+      previousItinerary,
+      optionNumber = 1,
+      existingOptionContext,
+    } = data;
+
+    if (!formData.destination || !formData.startDate || !formData.endDate) {
+      res
+        .status(400)
+        .json({ error: "Destination, startDate, and endDate are required." });
+      return;
+    }
+
+    // Verify optional Firebase Auth Bearer token
+    let uid: string | undefined;
+    let isAnonymous = false;
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith("Bearer ")) {
+      const idToken = authHeader.slice(7).trim();
+      try {
+        const decoded = await adminAuth.verifyIdToken(idToken);
+        uid = decoded.uid;
+        isAnonymous = decoded.firebase?.sign_in_provider === "anonymous";
+      } catch {
+        // Invalid/expired token treated as guest
+      }
+    }
+
+    const forwardedFor = req.headers["x-forwarded-for"];
+    const clientIp =
+      (Array.isArray(forwardedFor)
+        ? forwardedFor[0]
+        : forwardedFor?.split(",")[0]?.trim()) ||
+      req.ip ||
+      "unknown";
+
+    try {
+      await enforceRateLimit(uid, isAnonymous, clientIp);
+    } catch (err: unknown) {
+      const message =
+        err instanceof HttpsError
+          ? err.message
+          : "Rate limit exceeded. Please sign in or try again tomorrow.";
+      res.status(429).json({ error: message });
+      return;
+    }
+
+    const apiKey = geminiApiKey.value();
+    if (!apiKey) {
+      res.status(500).json({ error: "Server GEMINI_API_KEY secret is not configured." });
+      return;
+    }
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    const sendEvent = (payload: Record<string, unknown>) => {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const prompt = buildSingleOptionPrompt(
+        formData,
+        optionNumber,
+        refinementInstructions,
+        previousItinerary,
+        existingOptionContext,
+        true
+      );
+
+      const stream = await ai.models.generateContentStream({
+        model: "gemini-3.6-flash",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      });
+
+      let buffer = "";
+      for await (const chunk of stream) {
+        const text = chunk.text ?? "";
+        if (!text) continue;
+        buffer += text;
+
+        let newlineIdx = buffer.indexOf("\n");
+        while (newlineIdx !== -1) {
+          const line = buffer.slice(0, newlineIdx);
+          buffer = buffer.slice(newlineIdx + 1);
+          const parsed = tryParseJsonLine(line);
+          if (parsed && typeof parsed.type === "string") {
+            sendEvent(parsed);
+          }
+          newlineIdx = buffer.indexOf("\n");
+        }
+      }
+
+      // Flush any trailing final JSON line without a trailing newline
+      if (buffer.trim()) {
+        const parsed = tryParseJsonLine(buffer);
+        if (parsed && typeof parsed.type === "string") {
+          sendEvent(parsed);
+        }
+      }
+
+      sendEvent({ type: "done" });
+      res.end();
+    } catch (err: unknown) {
+      console.error("generateItineraryStream error:", err);
+      sendEvent({
+        type: "error",
+        message: "Failed to stream itinerary. Please try again.",
+      });
+      res.end();
+    }
+  }
+);
+
+/**
+ * Non-streaming Callable fallback (generates 1 option on demand).
+ */
 export const generateItinerary = onCall(
   {
     secrets: [geminiApiKey],
     timeoutSeconds: 120,
     memory: "512MiB",
-    // Set enforceAppCheck: true after configuring Firebase App Check in the console
     enforceAppCheck: false,
   },
   async (request) => {
@@ -217,7 +453,14 @@ export const generateItinerary = onCall(
       throw new HttpsError("invalid-argument", "Missing trip formData.");
     }
 
-    const { formData, refinementInstructions, previousItinerary } = data;
+    const {
+      formData,
+      refinementInstructions,
+      previousItinerary,
+      optionNumber = 1,
+      existingOptionContext,
+    } = data;
+
     if (!formData.destination || !formData.startDate || !formData.endDate) {
       throw new HttpsError(
         "invalid-argument",
@@ -247,43 +490,14 @@ export const generateItinerary = onCall(
     }
 
     const ai = new GoogleGenAI({ apiKey });
-
-    let prompt = `
-    Create 2 distinct, adventure-themed travel itinerary options for a trip to ${formData.destination}.
-    
-    Trip Details:
-    - Dates: ${formData.startDate} to ${formData.endDate}
-    - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
-    - Adventure Mode: ${formData.mode}
-    - Specific Likes/Dislikes: ${formData.preferences || "None specified"}
-    
-    CRITICAL REQUIREMENTS:
-    1. Provide 2 DIFFERENT trip options.
-    2. Split EACH day into Morning, Afternoon, and Evening activities.
-    3. Be THOROUGH. Do not leave time slots empty.
-    4. Provide estimated Latitude and Longitude for EVERY activity.
-    5. **ACCOMMODATION**: Recommend 3 specific places to stay (1 Budget, 1 Mid-Range, 1 Luxury) for this specific itinerary.
-    6. **COMMUNITY LINKS**: Generate 3-4 distinct search URLs or direct links for:
-       - A Reddit search URL for tips on this specific destination and trip duration (e.g. "5 days in London reddit").
-       - A TripAdvisor forum search URL.
-       - An official tourism board link.
-  `;
-
-    if (refinementInstructions) {
-      prompt += `
-
-    REFINEMENT INSTRUCTIONS:
-    The user wants to adjust the previous options. Keep what already works well and strictly apply this feedback:
-    "${refinementInstructions}"
-    `;
-      if (previousItinerary) {
-        prompt += `
-
-    PREVIOUS ITINERARY TO ADJUST (JSON):
-    ${JSON.stringify(previousItinerary)}
-    `;
-      }
-    }
+    const prompt = buildSingleOptionPrompt(
+      formData,
+      optionNumber,
+      refinementInstructions,
+      previousItinerary,
+      existingOptionContext,
+      false
+    );
 
     try {
       const response = await ai.models.generateContent({
@@ -292,7 +506,7 @@ export const generateItinerary = onCall(
         config: {
           thinkingConfig: { thinkingBudget: 0 },
           responseMimeType: "application/json",
-          responseSchema: itineraryResponseSchema,
+          responseSchema: singleOptionResponseSchema,
         },
       });
 

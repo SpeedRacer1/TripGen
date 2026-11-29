@@ -12,6 +12,9 @@ interface ItineraryDisplayProps {
   onSave: () => void;
   isSaved: boolean;
   getShareLink: () => Promise<string>;
+  isStreaming?: boolean;
+  isGeneratingOption2?: boolean;
+  onGenerateOption2?: () => void;
 }
 
 // Collapsible Day Card Component
@@ -77,7 +80,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   onRefine, 
   onSave, 
   isSaved, 
-  getShareLink
+  getShareLink,
+  isStreaming = false,
+  isGeneratingOption2 = false,
+  onGenerateOption2
 }) => {
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -91,8 +97,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const prevOptionsLengthRef = useRef(data.options.length);
+
+  // Auto-switch to Option 2 as soon as it starts streaming in
+  useEffect(() => {
+    if (data.options.length > prevOptionsLengthRef.current && data.options.length >= 2) {
+      setSelectedOptionIndex(1);
+    } else if (selectedOptionIndex >= data.options.length) {
+      setSelectedOptionIndex(0);
+    }
+    prevOptionsLengthRef.current = data.options.length;
+  }, [data.options.length, selectedOptionIndex]);
   
-  const selectedOption: TripOption = data.options[selectedOptionIndex];
+  const selectedOption: TripOption = data.options[selectedOptionIndex] || data.options[0];
 
   useEffect(() => {
     const handleScroll = () => {
@@ -130,11 +147,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   }, [toastMessage]);
 
   useEffect(() => {
+    if (isStreaming) return;
     if (mapInstanceRef.current) {
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
     }
-    if (!mapContainerRef.current) return;
+    if (!mapContainerRef.current || !selectedOption) return;
     const map = L.map(mapContainerRef.current).setView([0, 0], 2);
     mapInstanceRef.current = map;
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -174,7 +192,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         mapInstanceRef.current = null;
       }
     };
-  }, [selectedOptionIndex, data]);
+  }, [selectedOptionIndex, data, isStreaming]);
 
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -277,7 +295,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           </button>
 
           {/* Option Pills */}
-          <div className="flex gap-2 md:gap-3 overflow-x-auto no-scrollbar py-2 max-w-[70%] md:max-w-none justify-start md:justify-center px-2">
+          <div className="flex gap-2 md:gap-3 overflow-x-auto no-scrollbar py-2 max-w-[75%] md:max-w-none justify-start md:justify-center px-2 items-center">
             {data.options.map((option, idx) => (
               <button
                 key={idx}
@@ -290,8 +308,40 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 Option {idx + 1}
               </button>
             ))}
+
+            {/* Lazy Option 2 Button (Optimization 1) */}
+            {data.options.length === 1 && onGenerateOption2 && (
+              <button
+                onClick={onGenerateOption2}
+                disabled={isStreaming || isGeneratingOption2}
+                className="whitespace-nowrap px-4 md:px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all duration-300 border-2 border-dashed border-gold-500 text-navy-900 bg-parchment-100 hover:bg-gold-500 hover:text-navy-900 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {isGeneratingOption2 ? (
+                  <>
+                    <span className="inline-block w-3 h-3 rounded-full border-2 border-navy-900 border-t-transparent animate-spin" />
+                    Charting Option 2...
+                  </>
+                ) : (
+                  '+ Option 2'
+                )}
+              </button>
+            )}
           </div>
       </div>
+
+      {/* Progressive Streaming Status Banner (Optimization 2) */}
+      {isStreaming && (
+        <div className="flex justify-center mb-6 animate-fade-in">
+          <div className="inline-flex items-center gap-2.5 bg-navy-900/95 text-gold-500 px-5 py-2 rounded-full shadow-lg border border-gold-500/30 text-[11px] font-bold uppercase tracking-widest">
+            <span className="inline-block w-3 h-3 rounded-full border-2 border-gold-500 border-t-transparent animate-spin" />
+            <span>
+              {selectedOption.schedule.length === 0
+                ? 'Charting Day 1...'
+                : `Charting remaining days (${selectedOption.schedule.length} ready)...`}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Floating Dock Nav */}
       <div className="sticky top-20 md:top-6 z-40 flex justify-center mb-10 pointer-events-none transition-[top]">

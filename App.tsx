@@ -4,7 +4,7 @@ import { TripForm } from './components/TripForm';
 import { ItineraryDisplay } from './components/ItineraryDisplay';
 import { JournalComponent } from './components/JournalComponent';
 import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal } from './types';
-import { generateItinerary } from './services/geminiService';
+import { generateItinerary, generateItineraryStream } from './services/geminiService';
 import { auth, db, isFirebaseConfigured } from './firebaseConfig';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
@@ -54,6 +54,8 @@ const App: React.FC = () => {
   const [userSettings, setUserSettings] = useState<UserSettings>({ defaultPreferences: "" });
   const [activeSavedTripId, setActiveSavedTripId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [isGeneratingOption2, setIsGeneratingOption2] = useState(false);
   const [loadingImageIndex, setLoadingImageIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   
@@ -260,19 +262,69 @@ const App: React.FC = () => {
 
   const handleFormSubmit = async (refinement?: string) => {
     setIsLoading(true);
+    setIsStreaming(true);
     setError(null);
     setActiveSavedTripId(null);
     setIsSharedView(false); // Reset shared view if creating new
+    const prevItinerarySnapshot = refinement && itinerary ? itinerary : undefined;
     try {
-      const result = await generateItinerary(
-        formData,
-        refinement,
-        refinement && itinerary ? itinerary : undefined
+      let receivedFirstChunk = false;
+      const finalOption = await generateItineraryStream(
+        {
+          formData,
+          refinementInstructions: refinement,
+          previousItinerary: prevItinerarySnapshot,
+          optionNumber: 1,
+        },
+        (partialOption) => {
+          if (!receivedFirstChunk) {
+            receivedFirstChunk = true;
+            setIsLoading(false);
+          }
+          setItinerary({ options: [partialOption] });
+        }
       );
-      setItinerary(result);
+      setItinerary({ options: [finalOption] });
     } catch (err: any) {
       setError(err?.message || "Failed to generate itinerary.");
-    } finally { setIsLoading(false); }
+    } finally {
+      setIsLoading(false);
+      setIsStreaming(false);
+    }
+  };
+
+  const handleGenerateOption2 = async () => {
+    if (!itinerary || itinerary.options.length === 0 || isStreaming || isGeneratingOption2) return;
+    const option1 = itinerary.options[0];
+    setIsGeneratingOption2(true);
+    setIsStreaming(true);
+    setError(null);
+    try {
+      const finalOption2 = await generateItineraryStream(
+        {
+          formData,
+          optionNumber: 2,
+          existingOptionContext: {
+            tripTitle: option1.tripTitle,
+            summary: option1.summary,
+          },
+        },
+        (partialOption2) => {
+          setItinerary((prev) => {
+            if (!prev) return { options: [option1, partialOption2] };
+            return { options: [prev.options[0], partialOption2] };
+          });
+        }
+      );
+      setItinerary((prev) => ({
+        options: [prev?.options[0] ?? option1, finalOption2],
+      }));
+    } catch (err: any) {
+      showToast(err?.message || "Could not generate Option 2.");
+    } finally {
+      setIsGeneratingOption2(false);
+      setIsStreaming(false);
+    }
   };
 
   const saveTrip = async () => {
@@ -499,6 +551,9 @@ const App: React.FC = () => {
               onSave={saveTrip}
               isSaved={!!activeSavedTripId}
               getShareLink={handleGenerateShareLink}
+              isStreaming={isStreaming}
+              isGeneratingOption2={isGeneratingOption2}
+              onGenerateOption2={handleGenerateOption2}
             />
           )
         )}
