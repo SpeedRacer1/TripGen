@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sat: env(safe-area-inset-top);
+  --sab: env(safe-area-inset-bottom);
+  --sal: env(safe-area-inset-left);
+  --sar: env(safe-area-inset-right);
+}
+
+body {
+  background-color: #f5f0e1;
+  color: #0a192f;
+  /* Prevent rubber-banding on iOS */
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  /* Disable text selection for app-like feel */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Allow text selection in inputs */
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Custom scrollbar for table */
+.custom-scrollbar::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #f5f0e1;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #112240;
+  border-radius: 4px;
+}
+
+/* Hide scrollbars where horizontal pill docks scroll */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

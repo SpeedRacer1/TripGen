@@ -255,7 +255,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
         {/* Timeline Entries */}
         <div className="px-4 space-y-8">
             {selectedJournal?.entries && selectedJournal.entries.length > 0 ? (
-                selectedJournal.entries.sort((a,b) => b.timestamp - a.timestamp).map((entry) => (
+                [...selectedJournal.entries].sort((a,b) => b.timestamp - a.timestamp).map((entry) => (
                     <div key={entry.id} className="flex gap-4 group">
                         {/* Timeline Connector */}
                         <div className="flex flex-col items-center">
