@@ -151,7 +151,9 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         opacity: 1,
         fillOpacity: 0.8
       }).addTo(map);
-      marker.bindPopup(`<b>${title}</b>`);
+      const popupEl = document.createElement('b');
+      popupEl.textContent = title;
+      marker.bindPopup(popupEl);
       markers.push(marker);
     };
 

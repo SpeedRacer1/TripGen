@@ -1,6 +1,6 @@
 {
-  "short_name": "Navigator",
-  "name": "Navigator's Log",
+  "short_name": "TripGen",
+  "name": "TripGen | AI Travel Planner",
   "icons": [
     {
       "src": "favicon.ico",

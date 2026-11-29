@@ -1,7 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { TripFormData, GeneratedResponse } from "../types";
 
-export const generateItinerary = async (formData: TripFormData, refinementInstructions?: string): Promise<GeneratedResponse> => {
+export const generateItinerary = async (
+  formData: TripFormData,
+  refinementInstructions?: string,
+  previousItinerary?: GeneratedResponse
+): Promise<GeneratedResponse> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not set. Please ensure it is configured in your environment.");
@@ -33,14 +37,22 @@ export const generateItinerary = async (formData: TripFormData, refinementInstru
     prompt += `
     
     REFINEMENT INSTRUCTIONS:
-    The user wants to adjust the previous options. Please adhere to this feedback strictly:
+    The user wants to adjust the previous options. Keep what already works well and strictly apply this feedback:
     "${refinementInstructions}"
     `;
+
+    if (previousItinerary) {
+      prompt += `
+
+    PREVIOUS ITINERARY TO ADJUST (JSON):
+    ${JSON.stringify(previousItinerary)}
+    `;
+    }
   }
 
-  // Switched to gemini-3-flash-preview and disabled thinking for faster generation
+  // Upgraded to GA gemini-3.6-flash with thinking disabled for fast structured generation
   const response = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
+    model: "gemini-3.6-flash",
     contents: prompt,
     config: {
       thinkingConfig: { thinkingBudget: 0 },

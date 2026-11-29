@@ -268,7 +268,11 @@ const App: React.FC = () => {
     setActiveSavedTripId(null);
     setIsSharedView(false); // Reset shared view if creating new
     try {
-      const result = await generateItinerary(formData, refinement);
+      const result = await generateItinerary(
+        formData,
+        refinement,
+        refinement && itinerary ? itinerary : undefined
+      );
       setItinerary(result);
     } catch (err) { setError("Failed to generate itinerary."); } finally { setIsLoading(false); }
   };
@@ -276,12 +280,16 @@ const App: React.FC = () => {
   const saveTrip = async () => {
     if (!itinerary || !currentUser) { setView('ACCOUNT'); return; }
     const newTrip: SavedTrip = { id: Date.now().toString(), timestamp: Date.now(), formData: { ...formData }, response: itinerary, journal: [] };
+    const prevTrips = savedTrips;
+    const prevActiveId = activeSavedTripId;
     setSavedTrips([newTrip, ...savedTrips]);
     setActiveSavedTripId(newTrip.id);
     try { 
         await updateDoc(doc(db, "users", currentUser.uid), { savedTrips: arrayUnion(newTrip) }); 
         showToast("Trip saved to your profile.");
     } catch (e) { 
+        setSavedTrips(prevTrips);
+        setActiveSavedTripId(prevActiveId);
         showToast("Failed to save trip.");
     }
   };
@@ -553,14 +561,29 @@ const App: React.FC = () => {
                 onCreateJournal={async (title) => {
                     if (!currentUser) return;
                     const newJ = { id: Date.now().toString(), title, createdAt: Date.now(), entries: [] };
-                    setJournals([newJ, ...journals]);
-                    await updateDoc(doc(db, "users", currentUser.uid), { journals: [newJ, ...journals] });
+                    const prevJournals = journals;
+                    const updated = [newJ, ...journals];
+                    setJournals(updated);
+                    try {
+                        await updateDoc(doc(db, "users", currentUser.uid), { journals: updated });
+                    } catch (e) {
+                        console.error("Failed to create journal", e);
+                        setJournals(prevJournals);
+                        showToast("Failed to create journal.");
+                    }
                 }}
                 onAddEntry={async (jid, entry) => {
                     if (!currentUser) return;
+                    const prevJournals = journals;
                     const updated = journals.map(j => j.id === jid ? { ...j, entries: [entry, ...j.entries] } : j);
                     setJournals(updated);
-                    await updateDoc(doc(db, "users", currentUser.uid), { journals: updated });
+                    try {
+                        await updateDoc(doc(db, "users", currentUser.uid), { journals: updated });
+                    } catch (e) {
+                        console.error("Failed to save journal entry", e);
+                        setJournals(prevJournals);
+                        showToast("Failed to save entry (photo may be too large).");
+                    }
                 }}
                 onDeleteJournal={handleDeleteJournal}
                 currentUser={currentUser}
