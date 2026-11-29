@@ -4,7 +4,7 @@
   "description": "Firebase Cloud Functions (2nd Gen) backend for TripGen",
   "main": "lib/index.js",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "scripts": {
     "build": "tsc",
