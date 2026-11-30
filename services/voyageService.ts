@@ -126,8 +126,12 @@ export async function loadUserVoyageData(uid: string): Promise<LoadedUserData> {
   return { savedTrips, journals, settings };
 }
 
+function stripUndefined<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
 export async function saveUserTrip(uid: string, trip: SavedTrip): Promise<void> {
-  await setDoc(doc(db, 'users', uid, 'trips', trip.id), trip);
+  await setDoc(doc(db, 'users', uid, 'trips', trip.id), stripUndefined(trip));
 }
 
 export async function deleteUserTrip(uid: string, tripId: string): Promise<void> {
@@ -136,7 +140,7 @@ export async function deleteUserTrip(uid: string, tripId: string): Promise<void>
 
 export async function createUserJournal(uid: string, journal: Journal): Promise<void> {
   const { entries: _entries, ...meta } = journal;
-  await setDoc(doc(db, 'users', uid, 'journals', journal.id), meta);
+  await setDoc(doc(db, 'users', uid, 'journals', journal.id), stripUndefined(meta));
 }
 
 export async function addUserJournalEntry(
@@ -144,7 +148,10 @@ export async function addUserJournalEntry(
   journalId: string,
   entry: JournalEntry
 ): Promise<void> {
-  await setDoc(doc(db, 'users', uid, 'journals', journalId, 'entries', entry.id), entry);
+  await setDoc(
+    doc(db, 'users', uid, 'journals', journalId, 'entries', entry.id),
+    stripUndefined(entry)
+  );
 }
 
 export async function deleteUserJournal(uid: string, journalId: string): Promise<void> {
@@ -157,5 +164,5 @@ export async function deleteUserJournal(uid: string, journalId: string): Promise
 }
 
 export async function saveUserSettings(uid: string, settings: UserSettings): Promise<void> {
-  await updateDoc(doc(db, 'users', uid), { settings });
+  await updateDoc(doc(db, 'users', uid), { settings: stripUndefined(settings) });
 }
