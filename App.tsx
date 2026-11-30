@@ -3,7 +3,7 @@ import { CompassBackground } from './components/CompassBackground';
 import { TripForm } from './components/TripForm';
 import { ItineraryDisplay } from './components/ItineraryDisplay';
 import { JournalComponent } from './components/JournalComponent';
-import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal } from './types';
+import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal, ActivityDetail, ActivityPeriod } from './types';
 import { generateItinerary, generateItineraryStream } from './services/geminiService';
 import { auth, db, isFirebaseConfigured } from './firebaseConfig';
 import firebase from 'firebase/compat/app';
@@ -46,6 +46,8 @@ const App: React.FC = () => {
     endDate: "",
     travelers: { count: 1, ages: "25" },
     mode: AdventureMode.MIXED,
+    pace: "Balanced",
+    budget: "Mid-Range",
     preferences: ""
   });
   const [itinerary, setItinerary] = useState<GeneratedResponse | null>(null);
@@ -327,6 +329,72 @@ const App: React.FC = () => {
     }
   };
 
+  const persistIfSavedTrip = (updatedItinerary: GeneratedResponse) => {
+    if (!currentUser || !activeSavedTripId) return;
+    const existing = savedTrips.find((t) => t.id === activeSavedTripId);
+    if (!existing) return;
+    const updatedTrip: SavedTrip = { ...existing, response: updatedItinerary };
+    setSavedTrips((prev) => prev.map((t) => (t.id === activeSavedTripId ? updatedTrip : t)));
+    saveUserTrip(currentUser.uid, updatedTrip).catch((e) =>
+      console.warn("Could not auto-sync edited saved trip:", e)
+    );
+  };
+
+  const handleTogglePin = (
+    optionIndex: number,
+    dayIndex: number,
+    period: ActivityPeriod,
+    activityIndex: number
+  ) => {
+    if (!itinerary) return;
+    const updatedOptions = itinerary.options.map((opt, oIdx) => {
+      if (oIdx !== optionIndex) return opt;
+      return {
+        ...opt,
+        schedule: opt.schedule.map((day, dIdx) => {
+          if (dIdx !== dayIndex) return day;
+          return {
+            ...day,
+            [period]: day[period].map((act, aIdx) =>
+              aIdx === activityIndex ? { ...act, pinned: !act.pinned } : act
+            ),
+          };
+        }),
+      };
+    });
+    const nextItinerary: GeneratedResponse = { options: updatedOptions };
+    setItinerary(nextItinerary);
+    persistIfSavedTrip(nextItinerary);
+  };
+
+  const handleReplaceActivity = (
+    optionIndex: number,
+    dayIndex: number,
+    period: ActivityPeriod,
+    activityIndex: number,
+    replacement: ActivityDetail
+  ) => {
+    if (!itinerary) return;
+    const updatedOptions = itinerary.options.map((opt, oIdx) => {
+      if (oIdx !== optionIndex) return opt;
+      return {
+        ...opt,
+        schedule: opt.schedule.map((day, dIdx) => {
+          if (dIdx !== dayIndex) return day;
+          return {
+            ...day,
+            [period]: day[period].map((act, aIdx) =>
+              aIdx === activityIndex ? { ...replacement, pinned: false } : act
+            ),
+          };
+        }),
+      };
+    });
+    const nextItinerary: GeneratedResponse = { options: updatedOptions };
+    setItinerary(nextItinerary);
+    persistIfSavedTrip(nextItinerary);
+  };
+
   const saveTrip = async () => {
     if (!itinerary || !currentUser) { setView('ACCOUNT'); return; }
     const newTrip: SavedTrip = { id: Date.now().toString(), timestamp: Date.now(), formData: { ...formData }, response: itinerary, journal: [] };
@@ -446,6 +514,8 @@ const App: React.FC = () => {
       endDate: "",
       travelers: { count: 1, ages: "25" },
       mode: AdventureMode.MIXED,
+      pace: "Balanced",
+      budget: "Mid-Range",
       preferences: ""
     });
     window.history.replaceState({}, '', window.location.pathname);
@@ -554,6 +624,8 @@ const App: React.FC = () => {
               isStreaming={isStreaming}
               isGeneratingOption2={isGeneratingOption2}
               onGenerateOption2={handleGenerateOption2}
+              onTogglePin={handleTogglePin}
+              onReplaceActivity={handleReplaceActivity}
             />
           )
         )}

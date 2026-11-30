@@ -5,15 +5,24 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { GoogleGenAI, Type } from "@google/genai";
 import * as crypto from "crypto";
+import {
+  ActivityDetail,
+  DaySchedule,
+  enrichActivities,
+  enrichDaySchedule,
+} from "./places";
 
 initializeApp();
 const db = getFirestore();
 const adminAuth = getAuth();
 
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
+const googlePlacesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
 
 const GUEST_DAILY_LIMIT = 1;
 const USER_DAILY_LIMIT = 15;
+const GUEST_SWAP_DAILY_LIMIT = 6;
+const USER_SWAP_DAILY_LIMIT = 60;
 
 interface TravelerInfo {
   count: number;
@@ -26,6 +35,8 @@ interface TripFormData {
   endDate: string;
   travelers: TravelerInfo;
   mode: string;
+  pace?: string;
+  budget?: string;
   preferences: string;
 }
 
@@ -40,6 +51,50 @@ interface GenerateItineraryRequest {
   };
 }
 
+interface SwapActivityRequest {
+  destination: string;
+  pace?: string;
+  budget?: string;
+  mode?: string;
+  preferences?: string;
+  dayLabel: string;
+  date: string;
+  period: "morning" | "afternoon" | "evening";
+  currentActivity: ActivityDetail;
+  dayActivities?: Array<{ title: string; location: string; pinned?: boolean }>;
+  otherTripTitles?: string[];
+  userNote?: string;
+}
+
+function getPlacesApiKey(): string | null {
+  try {
+    const raw = (
+      googlePlacesApiKey.value() ||
+      process.env.GOOGLE_PLACES_API_KEY ||
+      ""
+    ).trim();
+    if (
+      !raw ||
+      raw.toLowerCase() === "none" ||
+      raw.toLowerCase() === "disabled" ||
+      raw.toLowerCase() === "unset"
+    ) {
+      return null;
+    }
+    return raw;
+  } catch {
+    const envVal = (process.env.GOOGLE_PLACES_API_KEY || "").trim();
+    if (
+      !envVal ||
+      envVal.toLowerCase() === "none" ||
+      envVal.toLowerCase() === "disabled"
+    ) {
+      return null;
+    }
+    return envVal;
+  }
+}
+
 function getTodayUtcKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -51,12 +106,21 @@ function hashIdentifier(raw: string): string {
 async function enforceRateLimit(
   uid: string | undefined,
   isAnonymous: boolean,
-  clientIp: string
+  clientIp: string,
+  action: "generate" | "swap" = "generate"
 ): Promise<void> {
   const isSignedIn = Boolean(uid && !isAnonymous);
-  const limit = isSignedIn ? USER_DAILY_LIMIT : GUEST_DAILY_LIMIT;
+  const limit =
+    action === "swap"
+      ? isSignedIn
+        ? USER_SWAP_DAILY_LIMIT
+        : GUEST_SWAP_DAILY_LIMIT
+      : isSignedIn
+        ? USER_DAILY_LIMIT
+        : GUEST_DAILY_LIMIT;
   const actorKey = isSignedIn ? `u_${uid}` : `ip_${hashIdentifier(clientIp)}`;
-  const docId = `${getTodayUtcKey()}_${actorKey}`;
+  const prefix = action === "swap" ? "swap_" : "";
+  const docId = `${prefix}${getTodayUtcKey()}_${actorKey}`;
   const ref = db.collection("rate_limits").doc(docId);
 
   await db.runTransaction(async (tx) => {
@@ -67,12 +131,16 @@ async function enforceRateLimit(
       if (!isSignedIn) {
         throw new HttpsError(
           "resource-exhausted",
-          "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
+          action === "swap"
+            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your voyage!"
+            : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
         );
       }
       throw new HttpsError(
         "resource-exhausted",
-        "Daily itinerary generation limit reached. Please try again tomorrow."
+        action === "swap"
+          ? "Daily activity swap limit reached. Please try again tomorrow."
+          : "Daily itinerary generation limit reached. Please try again tomorrow."
       );
     }
 
@@ -82,10 +150,35 @@ async function enforceRateLimit(
         count: FieldValue.increment(1),
         updatedAt: Date.now(),
         actorType: isSignedIn ? "user" : "guest",
+        action,
       },
       { merge: true }
     );
   });
+}
+
+function getPaceGuidance(pace: string): string {
+  switch (pace) {
+    case "Relaxed":
+      return "Relaxed (1 unhurried highlight per time slot with extra café, scenic, or leisure breathing room)";
+    case "Packed":
+      return "Packed (2 rich activities per time slot, maximizing must-see landmarks, neighborhoods, and experiences)";
+    case "Balanced":
+    default:
+      return "Balanced (1-2 well-paced activities per time slot with smooth transitions and natural downtime)";
+  }
+}
+
+function getBudgetGuidance(budget: string): string {
+  switch (budget) {
+    case "Budget":
+      return "Budget (prioritize free/low-cost sights, authentic street food, casual local eateries, and public transit)";
+    case "Luxury":
+      return "Luxury (highlight fine dining, exclusive/private experiences, scenic lounges, and seamless transfers)";
+    case "Mid-Range":
+    default:
+      return "Mid-Range (balance iconic paid sights with great local restaurants, boutique charm, and convenient transit)";
+  }
 }
 
 function buildSingleOptionPrompt(
@@ -96,28 +189,36 @@ function buildSingleOptionPrompt(
   existingOptionContext?: { tripTitle: string; summary: string },
   ndjsonMode = false
 ): string {
+  const destination = formData.destination.trim();
+  const pace = formData.pace || "Balanced";
+  const budget = formData.budget || "Mid-Range";
+
   let prompt = `
-Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${formData.destination}.
+Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
 
 Trip Details:
+- Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and note inter-city transport in mainTransport)
 - Dates: ${formData.startDate} to ${formData.endDate}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
 - Adventure Mode: ${formData.mode}
+- Travel Pace: ${getPaceGuidance(pace)}
+- Budget Tier: ${getBudgetGuidance(budget)}
 - Specific Likes/Dislikes: ${formData.preferences || "None specified"}
 
 CRITICAL REQUIREMENTS:
-1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty.
-2. Provide estimated Latitude and Longitude (numbers) for EVERY activity.
-3. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) for this itinerary.
-4. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
-5. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
+1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, and follow the requested Travel Pace and Budget Tier strictly.
+2. Use REAL, specific, searchable landmark, attraction, park, museum, or restaurant names in "title" and the neighborhood + city in "location".
+3. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
+4. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
+5. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
+6. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
 `;
 
   if (optionNumber === 2 && existingOptionContext) {
     prompt += `
 ALTERNATIVE OPTION REQUIREMENT:
 The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).
-Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, pacing, and vibe while still fitting the trip details.
+Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, routing, and vibe while still fitting the trip details, pace (${pace}), and budget (${budget}).
 `;
   }
 
@@ -126,6 +227,7 @@ Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, act
 REFINEMENT INSTRUCTIONS:
 Adjust the previous itinerary strictly according to this user feedback while keeping what already works well:
 "${refinementInstructions}"
+IMPORTANT: Any activity in the previous itinerary marked "pinned": true is a user favorite—KEEP those pinned activities intact in their time slots unless the user explicitly asks to remove them.
 `;
     if (previousItinerary) {
       prompt += `
@@ -176,6 +278,17 @@ const activityItemSchema = {
     link: { type: Type.STRING },
   },
   required: ["title", "description", "location", "link", "coordinates"],
+};
+
+const swapAlternativesResponseSchema = {
+  type: Type.OBJECT,
+  properties: {
+    alternatives: {
+      type: Type.ARRAY,
+      items: activityItemSchema,
+    },
+  },
+  required: ["alternatives"],
 };
 
 const singleOptionResponseSchema = {
@@ -237,7 +350,7 @@ const singleOptionResponseSchema = {
               properties: {
                 title: {
                   type: Type.STRING,
-                  description: "e.g. 'Reddit: Tips for London'",
+                  description: "e.g. 'Reddit: Tips for Kyoto'",
                 },
                 url: { type: Type.STRING },
                 source: {
@@ -293,13 +406,13 @@ function tryParseJsonLine(line: string): Record<string, unknown> | null {
 }
 
 /**
- * Streaming SSE endpoint (Optimization 1: single option on demand + Optimization 2: progressive streaming).
+ * Streaming SSE endpoint with server-side cached Google Places API (New) grounding.
  */
 export const generateItineraryStream = onRequest(
   {
     cors: true,
-    secrets: [geminiApiKey],
-    timeoutSeconds: 120,
+    secrets: [geminiApiKey, googlePlacesApiKey],
+    timeoutSeconds: 180,
     memory: "512MiB",
   },
   async (req, res) => {
@@ -322,7 +435,7 @@ export const generateItineraryStream = onRequest(
       existingOptionContext,
     } = data;
 
-    if (!formData.destination || !formData.startDate || !formData.endDate) {
+    if (!formData.destination?.trim() || !formData.startDate || !formData.endDate) {
       res
         .status(400)
         .json({ error: "Destination, startDate, and endDate are required." });
@@ -353,7 +466,7 @@ export const generateItineraryStream = onRequest(
       "unknown";
 
     try {
-      await enforceRateLimit(uid, isAnonymous, clientIp);
+      await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
     } catch (err: unknown) {
       const message =
         err instanceof HttpsError
@@ -369,6 +482,8 @@ export const generateItineraryStream = onRequest(
       return;
     }
 
+    const placesApiKey = getPlacesApiKey();
+
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
@@ -377,6 +492,20 @@ export const generateItineraryStream = onRequest(
 
     const sendEvent = (payload: Record<string, unknown>) => {
       res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    const emitParsedEvent = async (parsed: Record<string, unknown>) => {
+      if (parsed.type === "day" && parsed.day && typeof parsed.day === "object") {
+        const enrichedDay = await enrichDaySchedule(
+          db,
+          parsed.day as DaySchedule,
+          formData.destination.trim(),
+          placesApiKey
+        );
+        sendEvent({ type: "day", day: enrichedDay });
+      } else {
+        sendEvent(parsed);
+      }
     };
 
     try {
@@ -410,7 +539,7 @@ export const generateItineraryStream = onRequest(
           buffer = buffer.slice(newlineIdx + 1);
           const parsed = tryParseJsonLine(line);
           if (parsed && typeof parsed.type === "string") {
-            sendEvent(parsed);
+            await emitParsedEvent(parsed);
           }
           newlineIdx = buffer.indexOf("\n");
         }
@@ -420,7 +549,7 @@ export const generateItineraryStream = onRequest(
       if (buffer.trim()) {
         const parsed = tryParseJsonLine(buffer);
         if (parsed && typeof parsed.type === "string") {
-          sendEvent(parsed);
+          await emitParsedEvent(parsed);
         }
       }
 
@@ -438,12 +567,12 @@ export const generateItineraryStream = onRequest(
 );
 
 /**
- * Non-streaming Callable fallback (generates 1 option on demand).
+ * Non-streaming Callable fallback (generates 1 option on demand with Places grounding).
  */
 export const generateItinerary = onCall(
   {
-    secrets: [geminiApiKey],
-    timeoutSeconds: 120,
+    secrets: [geminiApiKey, googlePlacesApiKey],
+    timeoutSeconds: 180,
     memory: "512MiB",
     enforceAppCheck: false,
   },
@@ -461,7 +590,7 @@ export const generateItinerary = onCall(
       existingOptionContext,
     } = data;
 
-    if (!formData.destination || !formData.startDate || !formData.endDate) {
+    if (!formData.destination?.trim() || !formData.startDate || !formData.endDate) {
       throw new HttpsError(
         "invalid-argument",
         "Destination, startDate, and endDate are required."
@@ -479,7 +608,7 @@ export const generateItinerary = onCall(
       request.rawRequest.ip ||
       "unknown";
 
-    await enforceRateLimit(uid, isAnonymous, clientIp);
+    await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
 
     const apiKey = geminiApiKey.value();
     if (!apiKey) {
@@ -489,6 +618,7 @@ export const generateItinerary = onCall(
       );
     }
 
+    const placesApiKey = getPlacesApiKey();
     const ai = new GoogleGenAI({ apiKey });
     const prompt = buildSingleOptionPrompt(
       formData,
@@ -514,13 +644,163 @@ export const generateItinerary = onCall(
         throw new HttpsError("internal", "No response generated from AI.");
       }
 
-      return JSON.parse(response.text);
+      const parsed = JSON.parse(response.text) as {
+        options?: Array<{ schedule?: DaySchedule[]; [key: string]: unknown }>;
+      };
+
+      if (Array.isArray(parsed.options)) {
+        for (const opt of parsed.options) {
+          if (Array.isArray(opt.schedule)) {
+            opt.schedule = await Promise.all(
+              opt.schedule.map((day) =>
+                enrichDaySchedule(
+                  db,
+                  day,
+                  formData.destination.trim(),
+                  placesApiKey
+                )
+              )
+            );
+          }
+        }
+      }
+
+      return parsed;
     } catch (err: unknown) {
       if (err instanceof HttpsError) throw err;
       console.error("generateItinerary error:", err);
       throw new HttpsError(
         "internal",
         "Failed to generate itinerary. Please try again."
+      );
+    }
+  }
+);
+
+/**
+ * Surgical Activity Swap: returns 3 nearby, grounded alternatives for a single stop
+ * without regenerating the entire itinerary.
+ */
+export const swapActivity = onCall(
+  {
+    secrets: [geminiApiKey, googlePlacesApiKey],
+    timeoutSeconds: 60,
+    memory: "512MiB",
+    enforceAppCheck: false,
+  },
+  async (request) => {
+    const data = request.data as SwapActivityRequest | undefined;
+    if (
+      !data?.destination?.trim() ||
+      !data.currentActivity?.title?.trim() ||
+      !data.period
+    ) {
+      throw new HttpsError(
+        "invalid-argument",
+        "destination, period, and currentActivity are required."
+      );
+    }
+
+    const uid = request.auth?.uid;
+    const isAnonymous =
+      request.auth?.token?.firebase?.sign_in_provider === "anonymous";
+    const forwardedFor = request.rawRequest.headers["x-forwarded-for"];
+    const clientIp =
+      (Array.isArray(forwardedFor)
+        ? forwardedFor[0]
+        : forwardedFor?.split(",")[0]?.trim()) ||
+      request.rawRequest.ip ||
+      "unknown";
+
+    await enforceRateLimit(uid, isAnonymous, clientIp, "swap");
+
+    const apiKey = geminiApiKey.value();
+    if (!apiKey) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Server GEMINI_API_KEY secret is not configured."
+      );
+    }
+
+    const placesApiKey = getPlacesApiKey();
+    const destination = data.destination.trim();
+    const pace = data.pace || "Balanced";
+    const budget = data.budget || "Mid-Range";
+    const avoidList = [
+      data.currentActivity.title,
+      ...(data.dayActivities || []).map((a) => a.title),
+      ...(data.otherTripTitles || []),
+    ]
+      .filter(Boolean)
+      .slice(0, 40);
+
+    const coordsHint = data.currentActivity.coordinates
+      ? `near coordinates (${data.currentActivity.coordinates.lat.toFixed(4)}, ${data.currentActivity.coordinates.lng.toFixed(4)})`
+      : `near ${data.currentActivity.location || destination}`;
+
+    const prompt = `
+Suggest EXACTLY 3 distinct, realistic, nearby alternative stops to replace a single activity in a travel itinerary.
+
+Trip Context:
+- Destination: ${destination}
+- Day & Slot: ${data.dayLabel || "Day"} (${data.date || ""}) — ${data.period}
+- Travel Pace: ${pace}
+- Budget Tier: ${budget}
+- Adventure Mode: ${data.mode || "A Good Mix"}
+- Traveler Preferences: ${data.preferences || "None specified"}
+
+Current Stop Being Replaced:
+- Title: ${data.currentActivity.title}
+- Location: ${data.currentActivity.location} (${coordsHint})
+- Description: ${data.currentActivity.description}
+
+${data.userNote?.trim() ? `User Swap Preference: "${data.userNote.trim()}"` : ""}
+
+CRITICAL REQUIREMENTS:
+1. Return EXACTLY 3 distinct alternatives that are geographically nearby ${data.currentActivity.location || destination} and fit cleanly into the ${data.period} time slot alongside the rest of the day.
+2. Each alternative MUST be a real, specific, searchable place, landmark, neighborhood gem, café, restaurant, museum, or experience (no generic filler).
+3. Do NOT suggest any of these already-scheduled places: ${avoidList.join("; ")}.
+4. Match the ${budget} budget tier and ${pace} pace.
+5. Include accurate Latitude and Longitude numbers and a concise 1-2 sentence description for each alternative.
+`;
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: "gemini-3.6-flash",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: "application/json",
+          responseSchema: swapAlternativesResponseSchema,
+        },
+      });
+
+      if (!response.text) {
+        throw new HttpsError("internal", "No alternatives generated from AI.");
+      }
+
+      const parsed = JSON.parse(response.text) as {
+        alternatives?: ActivityDetail[];
+      };
+      const rawAlternatives = Array.isArray(parsed.alternatives)
+        ? parsed.alternatives.slice(0, 3)
+        : [];
+
+      const enrichedAlternatives = await enrichActivities(
+        db,
+        rawAlternatives,
+        destination,
+        placesApiKey
+      );
+
+      return { alternatives: enrichedAlternatives };
+    } catch (err: unknown) {
+      if (err instanceof HttpsError) throw err;
+      console.error("swapActivity error:", err);
+      throw new HttpsError(
+        "internal",
+        "Failed to find nearby alternatives. Please try again."
       );
     }
   }

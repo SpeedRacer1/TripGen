@@ -8,6 +8,8 @@ import {
   TravelTips,
   Accommodation,
   ExternalResource,
+  ActivityDetail,
+  ActivityPeriod,
 } from "../types";
 
 const STREAM_ENDPOINT =
@@ -24,10 +26,34 @@ interface GenerateItineraryPayload {
   };
 }
 
+export interface SwapActivityPayload {
+  destination: string;
+  pace?: string;
+  budget?: string;
+  mode?: string;
+  preferences?: string;
+  dayLabel: string;
+  date: string;
+  period: ActivityPeriod;
+  currentActivity: ActivityDetail;
+  dayActivities?: Array<{ title: string; location: string; pinned?: boolean }>;
+  otherTripTitles?: string[];
+  userNote?: string;
+}
+
+interface SwapActivityResponse {
+  alternatives: ActivityDetail[];
+}
+
 const generateItineraryCallable = httpsCallable<
   GenerateItineraryPayload,
   GeneratedResponse
 >(functions, "generateItinerary");
+
+const swapActivityCallable = httpsCallable<
+  SwapActivityPayload,
+  SwapActivityResponse
+>(functions, "swapActivity");
 
 export const generateItinerary = async (
   formData: TripFormData,
@@ -55,6 +81,24 @@ export const generateItinerary = async (
       err?.message && typeof err.message === "string"
         ? err.message
         : "Failed to generate itinerary. Please try again.";
+    throw new Error(message);
+  }
+};
+
+export const swapActivity = async (
+  payload: SwapActivityPayload
+): Promise<ActivityDetail[]> => {
+  try {
+    const result = await swapActivityCallable(payload);
+    if (!result.data || !Array.isArray(result.data.alternatives)) {
+      throw new Error("No nearby alternatives returned.");
+    }
+    return result.data.alternatives;
+  } catch (err: any) {
+    const message =
+      err?.message && typeof err.message === "string"
+        ? err.message
+        : "Failed to find nearby alternatives. Please try again.";
     throw new Error(message);
   }
 };

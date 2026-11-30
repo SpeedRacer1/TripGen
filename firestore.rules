@@ -38,5 +38,10 @@ service cloud.firestore {
     match /rate_limits/{docId} {
       allow read, write: if false;
     }
+
+    // Internal Google Places API cache (Cloud Functions Admin SDK only)
+    match /place_cache/{docId} {
+      allow read, write: if false;
+    }
   }
 }

@@ -6,26 +6,15 @@ export enum AdventureMode {
   MIXED = "A Good Mix"
 }
 
-export enum Destination {
-  LONDON = "London",
-  SWITZERLAND = "Switzerland",
-  COSTA_RICA = "Costa Rica",
-  NORWAY = "Norway",
-  PERU = "Peru",
-  JAPAN = "Japan",
-  FRANCE = "France",
-  MEXICO = "Mexico",
-  CANADA = "Canada",
-  SPAIN = "Spain",
-  ITALY = "Italy",
-  GERMANY = "Germany",
-  GREECE = "Greece",
-  SOUTH_KOREA = "South Korea",
-  RIO_DE_JANEIRO = "Rio de Janeiro",
-  TURKEY = "Turkey",
-  AUSTRALIA = "Australia",
-  NEW_ZEALAND = "New Zealand"
-}
+export type TripPace = "Relaxed" | "Balanced" | "Packed";
+
+export type TripBudget = "Budget" | "Mid-Range" | "Luxury";
+
+export const TRIP_PACES: TripPace[] = ["Relaxed", "Balanced", "Packed"];
+
+export const TRIP_BUDGETS: TripBudget[] = ["Budget", "Mid-Range", "Luxury"];
+
+export type ActivityPeriod = "morning" | "afternoon" | "evening";
 
 export interface TravelerInfo {
   count: number;
@@ -33,11 +22,13 @@ export interface TravelerInfo {
 }
 
 export interface TripFormData {
-  destination: Destination | "";
+  destination: string;
   startDate: string;
   endDate: string;
   travelers: TravelerInfo;
   mode: AdventureMode;
+  pace?: TripPace;
+  budget?: TripBudget;
   preferences: string;
 }
 
@@ -47,6 +38,14 @@ export interface ActivityDetail {
   location: string;
   coordinates?: { lat: number; lng: number }; // Added for map pins
   link: string;
+  photoUrl?: string;
+  photoAttribution?: string;
+  rating?: number;
+  userRatingCount?: number;
+  placeId?: string;
+  mapsUrl?: string;
+  verified?: boolean;
+  pinned?: boolean;
 }
 
 export interface DaySchedule {
