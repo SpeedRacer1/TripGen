@@ -16,6 +16,13 @@ export const TRIP_BUDGETS: TripBudget[] = ["Budget", "Mid-Range", "Luxury"];
 
 export type ActivityPeriod = "morning" | "afternoon" | "evening";
 
+export interface TripLeg {
+  destination: string;
+  days: number;
+  startDate?: string;
+  endDate?: string;
+}
+
 export interface TravelerInfo {
   count: number;
   ages: string;
@@ -23,6 +30,7 @@ export interface TravelerInfo {
 
 export interface TripFormData {
   destination: string;
+  legs?: TripLeg[];
   startDate: string;
   endDate: string;
   travelers: TravelerInfo;

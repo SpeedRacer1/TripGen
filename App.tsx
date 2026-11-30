@@ -510,6 +510,7 @@ const App: React.FC = () => {
     setIsSharedView(false);
     setFormData({
       destination: "",
+      legs: undefined,
       startDate: "",
       endDate: "",
       travelers: { count: 1, ages: "25" },

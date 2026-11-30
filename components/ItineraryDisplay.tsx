@@ -902,24 +902,32 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           <div className="relative z-10">
             {/* Trip Parameter Badges */}
             <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              {formData.destination && (
-                <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-[10px] font-bold uppercase tracking-widest">
-                  {formData.destination}
-                </span>
+              {formData.legs && formData.legs.length >= 2 ? (
+                formData.legs.map((leg, i) => (
+                  <span
+                    key={`${leg.destination}-${i}`}
+                    className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-semibold"
+                  >
+                    {leg.destination} · {leg.days}d
+                  </span>
+                ))
+              ) : (
+                formData.destination && (
+                  <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-semibold">
+                    {formData.destination}
+                  </span>
+                )
               )}
               {formData.pace && (
-                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-[10px] font-bold uppercase tracking-widest">
-                  {formData.pace} Pace
+                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-xs font-semibold">
+                  {formData.pace}
                 </span>
               )}
               {formData.budget && (
-                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-[10px] font-bold uppercase tracking-widest">
-                  {formData.budget}
+                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-xs font-bold">
+                  {formData.budget === 'Budget' ? '$' : formData.budget === 'Luxury' ? '$$$' : '$$'}
                 </span>
               )}
-              <span className="px-3 py-1 rounded-full bg-gray-100 text-navy-700 text-[10px] font-bold uppercase tracking-widest">
-                {formData.mode}
-              </span>
             </div>
 
             <h2 className="text-3xl md:text-5xl font-serif font-bold text-navy-900 mb-6 tracking-tight leading-tight">
