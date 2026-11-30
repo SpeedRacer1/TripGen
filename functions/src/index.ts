@@ -24,6 +24,13 @@ const USER_DAILY_LIMIT = 15;
 const GUEST_SWAP_DAILY_LIMIT = 6;
 const USER_SWAP_DAILY_LIMIT = 60;
 
+interface TripLeg {
+  destination: string;
+  days: number;
+  startDate?: string;
+  endDate?: string;
+}
+
 interface TravelerInfo {
   count: number;
   ages: string;
@@ -31,6 +38,7 @@ interface TravelerInfo {
 
 interface TripFormData {
   destination: string;
+  legs?: TripLeg[];
   startDate: string;
   endDate: string;
   travelers: TravelerInfo;
@@ -192,6 +200,20 @@ function buildSingleOptionPrompt(
   const destination = formData.destination.trim();
   const pace = formData.pace || "Balanced";
   const budget = formData.budget || "Mid-Range";
+  const validLegs = Array.isArray(formData.legs)
+    ? formData.legs.filter((l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0)
+    : [];
+
+  const legsSection =
+    validLegs.length > 1
+      ? `\nMULTI-CITY LEG ALLOCATION (STRICT — FOLLOW EXACT DAY COUNTS & DATES):\n${validLegs
+          .map((leg, idx) => {
+            const range =
+              leg.startDate && leg.endDate ? ` (${leg.startDate} to ${leg.endDate})` : "";
+            return `- Leg ${idx + 1}: ${leg.destination.trim()} — ${leg.days} day(s)${range}`;
+          })
+          .join("\n")}\nInclude realistic inter-city transit details in "mainTransport" on transition days between legs.\n`
+      : "";
 
   let prompt = `
 Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
@@ -200,10 +222,10 @@ Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and note inter-city transport in mainTransport)
 - Dates: ${formData.startDate} to ${formData.endDate}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
-- Adventure Mode: ${formData.mode}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
 - Specific Likes/Dislikes: ${formData.preferences || "None specified"}
+${legsSection}
 
 CRITICAL REQUIREMENTS:
 1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, and follow the requested Travel Pace and Budget Tier strictly.

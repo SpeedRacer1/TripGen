@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   TripFormData,
+  TripLeg,
   AdventureMode,
   UserSettings,
   TripPace,
@@ -8,6 +9,12 @@ import {
   TRIP_PACES,
   TRIP_BUDGETS,
 } from '../types';
+import {
+  DateRangePicker,
+  addDaysIso,
+  diffDaysInclusive,
+  formatShortDate,
+} from './DateRangePicker';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -18,82 +25,252 @@ interface TripFormProps {
 }
 
 const DESTINATION_EXAMPLES = [
-  'Tokyo & Kyoto, Japan',
-  'Amalfi Coast, Italy',
-  'Lisbon & Porto, Portugal',
-  'Banff & Jasper, Canada',
-  'Reykjavik & South Coast, Iceland',
+  'Tokyo & Kyoto',
+  'Rome & London',
+  'Amalfi Coast',
+  'Lisbon & Porto',
+  'Banff National Park',
 ];
 
-const PACE_META: Record<TripPace, { caption: string }> = {
-  Relaxed: { caption: 'Unhurried' },
-  Balanced: { caption: 'Steady' },
-  Packed: { caption: 'Full Sail' },
+const BUDGET_SYMBOLS: Record<TripBudget, string> = {
+  Budget: '$',
+  'Mid-Range': '$$',
+  Luxury: '$$$',
 };
 
-const BUDGET_META: Record<TripBudget, { symbol: string }> = {
-  Budget: { symbol: '$' },
-  'Mid-Range': { symbol: '$$' },
-  Luxury: { symbol: '$$$' },
-};
+function computeLegsWithDates(legs: TripLeg[], startDate: string): TripLeg[] {
+  let cursor = startDate;
+  return legs.map((leg) => {
+    const safeDays = Math.max(1, leg.days || 1);
+    if (!cursor) {
+      return { ...leg, days: safeDays, startDate: undefined, endDate: undefined };
+    }
+    const legStart = cursor;
+    const legEnd = addDaysIso(legStart, safeDays - 1);
+    cursor = addDaysIso(legEnd, 1);
+    return { ...leg, days: safeDays, startDate: legStart, endDate: legEnd };
+  });
+}
 
-const ADVENTURE_ICONS: Record<AdventureMode, React.ReactNode> = {
-  [AdventureMode.FAMILY]: (
-    <svg className="w-6 h-6 md:w-7 md:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-  ),
-  [AdventureMode.SOLO]: (
-    <svg className="w-6 h-6 md:w-7 md:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-  ),
-  [AdventureMode.DAREDEVIL]: (
-    <svg className="w-6 h-6 md:w-7 md:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"></path></svg>
-  ),
-  [AdventureMode.MIXED]: (
-    <svg className="w-6 h-6 md:w-7 md:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
-  )
-};
+function distributeDaysAcrossLegs(legs: TripLeg[], totalDays: number): TripLeg[] {
+  if (legs.length === 0) return legs;
+  const target = Math.max(legs.length, totalDays);
+  const currentSum = legs.reduce((acc, l) => acc + Math.max(1, l.days || 1), 0);
 
-export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSubmit, isLoading, userSettings }) => {
+  if (currentSum === target) return legs;
+
+  // Proportional redistribution keeping at least 1 day per leg
+  const scaled = legs.map((l) =>
+    Math.max(1, Math.round((Math.max(1, l.days || 1) / currentSum) * target))
+  );
+  let sum = scaled.reduce((a, b) => a + b, 0);
+
+  let idx = 0;
+  while (sum < target) {
+    scaled[idx % scaled.length] += 1;
+    sum += 1;
+    idx += 1;
+  }
+  idx = scaled.length - 1;
+  while (sum > target) {
+    if (scaled[idx] > 1) {
+      scaled[idx] -= 1;
+      sum -= 1;
+    }
+    idx = (idx - 1 + scaled.length) % scaled.length;
+  }
+
+  return legs.map((l, i) => ({ ...l, days: scaled[i] }));
+}
+
+function inferAdventureMode(count: number, agesStr: string): AdventureMode {
+  if (count === 1) return AdventureMode.SOLO;
+  const ages = agesStr
+    .split(',')
+    .map((s) => parseInt(s.trim(), 10))
+    .filter((n) => Number.isFinite(n));
+  if (ages.some((a) => a < 16)) return AdventureMode.FAMILY;
+  return AdventureMode.MIXED;
+}
+
+export const TripForm: React.FC<TripFormProps> = ({
+  formData,
+  setFormData,
+  onSubmit,
+  isLoading,
+  userSettings,
+}) => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
   const selectedPace: TripPace = formData.pace || 'Balanced';
   const selectedBudget: TripBudget = formData.budget || 'Mid-Range';
 
+  const isMultiCity = Boolean(formData.legs && formData.legs.length >= 2);
+
+  const computedLegs = useMemo(() => {
+    if (!formData.legs || formData.legs.length === 0) return [];
+    return computeLegsWithDates(formData.legs, formData.startDate);
+  }, [formData.legs, formData.startDate]);
+
   // Auto-fill preferences if empty and settings exist
   useEffect(() => {
     if (!formData.preferences && userSettings.defaultPreferences) {
-      setFormData(prev => ({ ...prev, preferences: userSettings.defaultPreferences }));
+      setFormData((prev) => ({ ...prev, preferences: userSettings.defaultPreferences }));
     }
   }, [userSettings.defaultPreferences, formData.preferences, setFormData]);
 
-  const handleChange = (field: keyof TripFormData, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-    // Clear error for this field if it exists
+  const clearError = (field: string) => {
     if (errors[field]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
       });
+    }
+  };
+
+  const handleChange = (field: keyof TripFormData, value: any) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    clearError(field);
+  };
+
+  const handleDateRangeChange = (startDate: string, endDate: string) => {
+    clearError('dates');
+    setFormData((prev) => {
+      if (prev.legs && prev.legs.length >= 2) {
+        const totalDays = startDate && endDate ? diffDaysInclusive(startDate, endDate) : 0;
+        const resized =
+          totalDays >= prev.legs.length
+            ? distributeDaysAcrossLegs(prev.legs, totalDays)
+            : prev.legs;
+        const withDates = computeLegsWithDates(resized, startDate);
+        const syncedEnd =
+          startDate && withDates.length > 0 && totalDays > 0 && totalDays < prev.legs.length
+            ? withDates[withDates.length - 1].endDate || endDate
+            : endDate;
+        return {
+          ...prev,
+          startDate,
+          endDate: syncedEnd,
+          legs: withDates,
+        };
+      }
+      return { ...prev, startDate, endDate };
+    });
+  };
+
+  const syncMultiCityState = (rawLegs: TripLeg[], currentStartDate: string) => {
+    const withDates = computeLegsWithDates(rawLegs, currentStartDate);
+    const joinedDestination = withDates
+      .map((l) => l.destination.trim())
+      .filter(Boolean)
+      .join(' & ');
+    const lastEnd = withDates[withDates.length - 1]?.endDate;
+
+    setFormData((prev) => ({
+      ...prev,
+      destination: joinedDestination,
+      legs: withDates,
+      endDate: currentStartDate && lastEnd ? lastEnd : prev.endDate,
+    }));
+  };
+
+  const handleAddCityLeg = () => {
+    clearError('destination');
+    const existingTotal =
+      formData.startDate && formData.endDate
+        ? diffDaysInclusive(formData.startDate, formData.endDate)
+        : 6;
+
+    if (!isMultiCity) {
+      const firstDays = Math.max(1, Math.ceil(existingTotal / 2));
+      const secondDays = Math.max(1, existingTotal - firstDays);
+      const initialLegs: TripLeg[] = [
+        { destination: formData.destination.trim(), days: firstDays },
+        { destination: '', days: secondDays },
+      ];
+      syncMultiCityState(initialLegs, formData.startDate);
+    } else {
+      const nextLegs: TripLeg[] = [...(formData.legs || []), { destination: '', days: 2 }];
+      syncMultiCityState(nextLegs, formData.startDate);
+    }
+  };
+
+  const handleUpdateLegCity = (idx: number, city: string) => {
+    clearError('destination');
+    const next = (formData.legs || []).map((leg, i) =>
+      i === idx ? { ...leg, destination: city } : leg
+    );
+    syncMultiCityState(next, formData.startDate);
+  };
+
+  const handleUpdateLegDays = (idx: number, delta: number) => {
+    const next = (formData.legs || []).map((leg, i) =>
+      i === idx ? { ...leg, days: Math.max(1, Math.min(30, (leg.days || 1) + delta)) } : leg
+    );
+    syncMultiCityState(next, formData.startDate);
+  };
+
+  const handleRemoveLeg = (idx: number) => {
+    const remaining = (formData.legs || []).filter((_, i) => i !== idx);
+    if (remaining.length <= 1) {
+      const singleCity = remaining[0]?.destination || '';
+      setFormData((prev) => ({
+        ...prev,
+        destination: singleCity,
+        legs: undefined,
+      }));
+    } else {
+      syncMultiCityState(remaining, formData.startDate);
+    }
+  };
+
+  const handleExampleClick = (example: string) => {
+    clearError('destination');
+    const parts = example
+      .split(/\s*&\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (parts.length >= 2) {
+      const total =
+        formData.startDate && formData.endDate
+          ? diffDaysInclusive(formData.startDate, formData.endDate)
+          : 6;
+      const firstDays = Math.max(1, Math.ceil(total / 2));
+      const secondDays = Math.max(1, total - firstDays);
+      syncMultiCityState(
+        [
+          { destination: parts[0], days: firstDays },
+          { destination: parts[1], days: secondDays },
+        ],
+        formData.startDate
+      );
+    } else {
+      setFormData((prev) => ({
+        ...prev,
+        destination: example,
+        legs: undefined,
+      }));
     }
   };
 
   const validateAndSubmit = () => {
     const newErrors: { [key: string]: string } = {};
 
-    if (!formData.destination.trim() || formData.destination.trim().length < 2) {
-      newErrors.destination = "Enter a city, region, or multi-city route.";
+    if (isMultiCity) {
+      const emptyLeg = (formData.legs || []).some((l) => l.destination.trim().length < 2);
+      if (emptyLeg) {
+        newErrors.destination = 'Enter a city or region for each stop.';
+      }
+    } else if (!formData.destination.trim() || formData.destination.trim().length < 2) {
+      newErrors.destination = 'Enter a destination to begin.';
     }
 
-    if (!formData.startDate) {
-      newErrors.startDate = "Required";
-    }
-
-    if (!formData.endDate) {
-      newErrors.endDate = "Required";
-    }
-
-    if (formData.startDate && formData.endDate && formData.startDate > formData.endDate) {
-      newErrors.endDate = "Return cannot be before departure.";
+    if (!formData.startDate || !formData.endDate) {
+      newErrors.dates = 'Select departure and return dates.';
+    } else if (formData.startDate > formData.endDate) {
+      newErrors.dates = 'Return date cannot be before departure.';
     }
 
     setErrors(newErrors);
@@ -105,324 +282,380 @@ export const TripForm: React.FC<TripFormProps> = ({ formData, setFormData, onSub
 
   const handleTravelerCount = (delta: number) => {
     const newCount = Math.max(1, Math.min(20, formData.travelers.count + delta));
+    const currentAges = formData.travelers.ages
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-    const currentAges = formData.travelers.ages.split(',').map(s => s.trim()).filter(s => s);
-    let newAges: string[] = [];
+    const newAges =
+      newCount > currentAges.length
+        ? [...currentAges, ...Array(newCount - currentAges.length).fill('25')]
+        : currentAges.slice(0, newCount);
 
-    if (newCount > currentAges.length) {
-      newAges = [...currentAges, ...Array(newCount - currentAges.length).fill('25')];
-    } else {
-      newAges = currentAges.slice(0, newCount);
-    }
-
-    setFormData(prev => ({
+    const agesJoined = newAges.join(', ');
+    setFormData((prev) => ({
       ...prev,
-      travelers: {
-        count: newCount,
-        ages: newAges.join(', ')
-      }
+      travelers: { count: newCount, ages: agesJoined },
+      mode: inferAdventureMode(newCount, agesJoined),
     }));
   };
 
   const handleAgeChange = (index: number, age: string) => {
-    const currentAges = formData.travelers.ages.split(',').map(s => s.trim());
+    const currentAges = formData.travelers.ages.split(',').map((s) => s.trim());
     while (currentAges.length < formData.travelers.count) currentAges.push('25');
     currentAges[index] = age;
-    setFormData(prev => ({
+    const agesJoined = currentAges.join(', ');
+    setFormData((prev) => ({
       ...prev,
-      travelers: { ...prev.travelers, ages: currentAges.join(', ') }
+      travelers: { ...prev.travelers, ages: agesJoined },
+      mode: inferAdventureMode(prev.travelers.count, agesJoined),
     }));
   };
 
   const ageOptions = Array.from({ length: 100 }, (_, i) => i + 1);
-  const currentAgesArray = formData.travelers.ages.split(',').map(s => s.trim()).filter(s => s);
+  const currentAgesArray = formData.travelers.ages
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   return (
-    <div className="max-w-xl mx-auto perspective-1000 animate-fade-in-up">
-       <div className="bg-white rounded-[2.5rem] shadow-2xl overflow-hidden relative border border-white/20">
-
-          {/* Header - Compacted for Mobile */}
-          <div className="bg-navy-900 p-6 pt-6 pb-10 md:p-8 md:pt-8 md:pb-12 relative overflow-hidden text-center">
-             {/* Decorative background elements */}
-             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none">
-                <div className="w-64 h-64 bg-gold-500/10 rounded-full blur-3xl absolute top-0 left-10"></div>
-                <div className="w-64 h-64 bg-blue-500/10 rounded-full blur-3xl absolute bottom-0 right-10"></div>
-                <div className="absolute top-4 right-4 opacity-10">
-                   <svg className="w-24 h-24 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="0.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
-                </div>
-             </div>
-
-             <div className="relative z-10">
-                <span className="inline-block py-1 px-3 rounded-full bg-white/10 text-gold-500 text-[10px] font-bold uppercase tracking-[0.2em] mb-1 backdrop-blur-md border border-white/10 shadow-lg">
-                    AI Voyage Planner
-                </span>
-                <h2 className="text-2xl md:text-3xl font-serif font-bold text-white tracking-tight leading-tight">
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-gold-400 to-amber-200">Chart Your Course</span>
-                </h2>
-             </div>
+    <div className="max-w-xl mx-auto animate-fade-in-up">
+      <div className="bg-white rounded-[2rem] shadow-2xl overflow-hidden relative border border-navy-900/5">
+        {/* Clean Minimal Header (No redundant pill) */}
+        <div className="bg-navy-900 px-6 pt-7 pb-11 md:px-8 md:pt-8 md:pb-12 relative overflow-hidden text-center">
+          <div className="absolute inset-0 pointer-events-none">
+            <div className="w-56 h-56 bg-gold-500/10 rounded-full blur-3xl absolute -top-10 left-8" />
+            <div className="w-56 h-56 bg-blue-400/10 rounded-full blur-3xl absolute -bottom-10 right-8" />
           </div>
+          <h2 className="relative z-10 text-2xl md:text-3xl font-serif font-bold text-white tracking-tight">
+            Chart Your Course
+          </h2>
+        </div>
 
-          {/* Form Body - Overlapping header */}
-          <div className="relative z-20 -mt-8 md:-mt-6 px-4 pb-6 md:px-10 md:pb-10 space-y-4 md:space-y-6">
-
-             {/* Free-Text Destination Input - Ticket Style */}
-             <div>
-                 <div className={`bg-white p-2 rounded-3xl shadow-lg border transition-colors ${errors.destination ? 'border-red-400 bg-red-50' : 'border-gray-100'}`}>
-                    <div className="relative group">
-                        <div className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors pointer-events-none ${errors.destination ? 'text-red-400' : 'text-navy-700/50 group-focus-within:text-gold-500'}`}>
-                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        </div>
-                        <input
-                            type="text"
-                            value={formData.destination}
-                            onChange={(e) => handleChange('destination', e.target.value)}
-                            placeholder="City, region, or route (e.g. Tokyo & Kyoto)"
-                            aria-label="Destination"
-                            className="w-full min-h-[52px] bg-transparent hover:bg-white/50 focus:bg-white text-navy-900 font-serif font-bold text-base md:text-xl py-3 md:py-4 pl-14 pr-10 rounded-2xl outline-none border-2 border-transparent focus:border-gold-500 transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400 placeholder:text-sm md:placeholder:text-base"
-                        />
-                        {formData.destination && (
-                          <button
-                            type="button"
-                            onClick={() => handleChange('destination', '')}
-                            aria-label="Clear destination"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center text-gray-400 hover:text-navy-900 hover:bg-gray-100 transition-colors"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                          </button>
-                        )}
-                    </div>
-                 </div>
-                 {/* Quick inspiration chips */}
-                 <div className="flex gap-2 overflow-x-auto no-scrollbar pt-2.5 pb-1 px-1">
-                    {DESTINATION_EXAMPLES.map((example) => (
-                      <button
-                        key={example}
-                        type="button"
-                        onClick={() => handleChange('destination', example)}
-                        className={`shrink-0 px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold transition-all border ${
-                          formData.destination === example
-                            ? 'bg-navy-900 text-gold-500 border-navy-900 shadow-sm'
-                            : 'bg-parchment-100 text-navy-700 border-parchment-200 hover:border-gold-500 hover:bg-white'
-                        }`}
-                      >
-                        {example}
-                      </button>
-                    ))}
-                 </div>
-                 {errors.destination && <p className="text-red-500 text-xs font-bold ml-4 mt-1 animate-fade-in">{errors.destination}</p>}
-             </div>
-
-             {/* Dates Row - Stamp Style */}
-             <div className="grid grid-cols-2 gap-4">
-                 <div className="flex flex-col">
-                     <div className={`bg-gray-50 p-3 rounded-3xl border transition-all group ${errors.startDate ? 'border-red-400 bg-red-50' : 'border-gray-100 focus-within:ring-2 focus-within:ring-gold-500 focus-within:bg-white'}`}>
-                        <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ml-1 transition-colors ${errors.startDate ? 'text-red-400' : 'text-gray-400 group-focus-within:text-gold-600'}`}>Departure</label>
-                        <input
-                            type="date"
-                            value={formData.startDate}
-                            onChange={(e) => handleChange('startDate', e.target.value)}
-                            className="w-full bg-transparent font-bold text-navy-900 outline-none text-base cursor-pointer placeholder-gray-400"
-                        />
-                     </div>
-                     {errors.startDate && <p className="text-red-500 text-[10px] font-bold ml-3 mt-1 animate-fade-in">{errors.startDate}</p>}
-                 </div>
-
-                 <div className="flex flex-col">
-                     <div className={`bg-gray-50 p-3 rounded-3xl border transition-all group ${errors.endDate ? 'border-red-400 bg-red-50' : 'border-gray-100 focus-within:ring-2 focus-within:ring-gold-500 focus-within:bg-white'}`}>
-                        <label className={`block text-[10px] font-bold uppercase tracking-wider mb-1 ml-1 transition-colors ${errors.endDate ? 'text-red-400' : 'text-gray-400 group-focus-within:text-gold-600'}`}>Return</label>
-                        <input
-                            type="date"
-                            value={formData.endDate}
-                            onChange={(e) => handleChange('endDate', e.target.value)}
-                            className="w-full bg-transparent font-bold text-navy-900 outline-none text-base cursor-pointer placeholder-gray-400"
-                        />
-                     </div>
-                     {errors.endDate && <p className="text-red-500 text-[10px] font-bold ml-3 mt-1 animate-fade-in">{errors.endDate}</p>}
-                 </div>
-             </div>
-
-             {/* Pace & Budget Selectors */}
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-dashed border-gray-200 pt-4">
-                <div>
-                  <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Pace</label>
-                  <div className="grid grid-cols-3 gap-1.5 bg-parchment-100 p-1.5 rounded-2xl border border-parchment-200">
-                    {TRIP_PACES.map((pace) => {
-                      const active = selectedPace === pace;
-                      return (
-                        <button
-                          key={pace}
-                          type="button"
-                          onClick={() => handleChange('pace', pace)}
-                          className={`min-h-[44px] px-2 py-2 rounded-xl flex flex-col items-center justify-center transition-all ${
-                            active
-                              ? 'bg-navy-900 text-gold-500 shadow-md'
-                              : 'text-navy-700 hover:bg-white/80'
-                          }`}
-                        >
-                          <span className="text-[11px] font-bold tracking-wide leading-tight">{pace}</span>
-                          <span className={`text-[9px] uppercase tracking-wider mt-0.5 ${active ? 'text-white/70' : 'text-gray-400'}`}>
-                            {PACE_META[pace].caption}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Budget</label>
-                  <div className="grid grid-cols-3 gap-1.5 bg-parchment-100 p-1.5 rounded-2xl border border-parchment-200">
-                    {TRIP_BUDGETS.map((budget) => {
-                      const active = selectedBudget === budget;
-                      return (
-                        <button
-                          key={budget}
-                          type="button"
-                          onClick={() => handleChange('budget', budget)}
-                          className={`min-h-[44px] px-2 py-2 rounded-xl flex flex-col items-center justify-center transition-all ${
-                            active
-                              ? 'bg-navy-900 text-gold-500 shadow-md'
-                              : 'text-navy-700 hover:bg-white/80'
-                          }`}
-                        >
-                          <span className="text-[11px] font-bold tracking-wide leading-tight">{budget}</span>
-                          <span className={`text-[10px] font-bold mt-0.5 ${active ? 'text-white/80' : 'text-gray-400'}`}>
-                            {BUDGET_META[budget].symbol}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-             </div>
-
-             {/* Travelers Counter Section */}
-             <div className="border-t border-dashed border-gray-200 pt-4">
-                <div className="flex items-center justify-between mb-3">
-                    <div>
-                        <label className="text-xs font-bold text-navy-900 uppercase tracking-widest block">Crew Size</label>
-                        <span className="text-[10px] text-gray-400 font-bold">Who is coming aboard?</span>
-                    </div>
-                    <div className="flex items-center gap-3 bg-gray-100 rounded-full p-1.5 shadow-inner">
-                        <button
-                            type="button"
-                            onClick={() => handleTravelerCount(-1)}
-                            className="w-11 h-11 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4"></path></svg>
-                        </button>
-                        <span className="w-8 text-center font-bold text-navy-900 text-lg">{formData.travelers.count}</span>
-                        <button
-                            type="button"
-                            onClick={() => handleTravelerCount(1)}
-                            className="w-11 h-11 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-gold-500 hover:text-white transition-colors active:scale-95"
-                        >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
-                        </button>
-                    </div>
-                </div>
-
-                {/* Ages Chips */}
-                {formData.travelers.count > 0 && (
-                    <div className="bg-gray-50 rounded-2xl p-4 mt-2 border border-gray-100 transition-all animate-fade-in">
-                        <label className="block text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-3 ml-1">Traveler Ages</label>
-                        <div className="flex flex-wrap gap-3">
-                            {Array.from({ length: formData.travelers.count }).map((_, idx) => (
-                                 <div key={idx} className="relative group">
-                                    <div className="relative">
-                                        <select
-                                            value={currentAgesArray[idx] || '25'}
-                                            onChange={(e) => handleAgeChange(idx, e.target.value)}
-                                            className="appearance-none bg-white border border-gray-200 text-navy-900 text-base font-bold py-3 pl-4 pr-12 rounded-xl focus:outline-none focus:ring-1 focus:ring-gold-500 cursor-pointer hover:border-gold-300 transition-colors shadow-sm min-w-[5rem]"
-                                        >
-                                            {ageOptions.map(age => <option key={age} value={age}>{age}</option>)}
-                                        </select>
-                                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
-                                            <span className="text-[10px] font-bold mr-1 text-gray-400">yrs</span>
-                                          <svg className="fill-current h-3 w-3" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
-                                        </div>
-                                    </div>
-                                 </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-             </div>
-
-             {/* Adventure Mode Circular Buttons */}
-             <div>
-                <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-3 pl-1">Vibe</label>
-                <div className="flex justify-between items-start pt-2 px-1">
-                    {Object.values(AdventureMode).map((mode) => {
-                        const isSelected = formData.mode === mode;
-                        return (
-                            <label key={mode} className="cursor-pointer group relative flex flex-col items-center justify-center w-1/4">
-                               <input
-                                type="radio"
-                                name="adventureMode"
-                                value={mode}
-                                checked={isSelected}
-                                onChange={(e) => handleChange('mode', e.target.value)}
-                                className="sr-only"
-                              />
-                              <div className={`w-12 h-12 md:w-14 md:h-14 rounded-full flex items-center justify-center shadow-sm transition-all duration-300 border-2
-                                ${isSelected
-                                    ? 'bg-navy-900 text-gold-500 border-navy-900 scale-110 shadow-lg'
-                                    : 'bg-white text-gray-400 border-transparent group-hover:border-gray-200 group-hover:text-navy-900'
-                                }`}>
-                                <div className="transform scale-90 md:scale-100">
-                                    {ADVENTURE_ICONS[mode]}
-                                </div>
-                              </div>
-                              <span className={`mt-2 text-[10px] font-bold text-center leading-tight transition-colors ${isSelected ? 'text-navy-900' : 'text-gray-400'}`}>
-                                {mode}
-                              </span>
-                            </label>
-                        );
-                    })}
-                </div>
-             </div>
-
-             {/* Notes - Parchment style */}
-             <div>
-                <label className="block text-xs font-bold text-navy-900 uppercase tracking-widest mb-2 pl-1">Travel Notes & Preferences</label>
-                <div className="relative group">
-                    <textarea
-                        value={formData.preferences}
-                        onChange={(e) => handleChange('preferences', e.target.value)}
-                        placeholder="e.g. Loves history, scenic trains, vegetarian-friendly..."
-                        rows={2}
-                        className="w-full bg-parchment-100 border-2 border-transparent focus:border-gold-500 rounded-2xl p-4 text-base text-navy-800 placeholder-navy-700/40 resize-none transition-all shadow-inner group-hover:bg-parchment-200/50 focus:bg-white"
-                    />
-                    <div className="absolute bottom-3 right-3 text-navy-700/40 group-focus-within:text-gold-500 transition-colors">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                    </div>
-                </div>
-             </div>
-
-             {/* Submit Button */}
-             <button
-                type="button"
-                onClick={validateAndSubmit}
-                disabled={isLoading}
-                className={`w-full min-h-[52px] py-4 rounded-xl text-xs font-bold tracking-[0.2em] uppercase shadow-lg transform transition-all duration-300
-                  ${isLoading
-                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                    : 'bg-navy-900 text-gold-500 hover:bg-navy-800 hover:-translate-y-1 hover:shadow-xl active:translate-y-0'}`}
+        {/* Form Body */}
+        <div className="relative z-20 -mt-6 px-5 pb-6 md:px-8 md:pb-8 space-y-5">
+          {/* Destination / Multi-City Leg Builder */}
+          <div>
+            {!isMultiCity ? (
+              <div
+                className={`bg-white rounded-2xl shadow-lg border transition-colors ${
+                  errors.destination
+                    ? 'border-red-400 bg-red-50/40'
+                    : 'border-navy-900/10 focus-within:border-gold-500 focus-within:ring-2 focus-within:ring-gold-500/20'
+                }`}
               >
-                {isLoading ? (
-                  <span className="flex items-center justify-center">
-                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-gold-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                <div className="relative flex items-center">
+                  <div
+                    className={`pl-4 pr-2.5 pointer-events-none transition-colors ${
+                      errors.destination ? 'text-red-400' : 'text-navy-700/45'
+                    }`}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.75"
+                        d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.75"
+                        d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                      />
                     </svg>
-                    Calibrating...
-                  </span>
-                ) : 'Chart Voyage'}
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.destination}
+                    onChange={(e) => handleChange('destination', e.target.value)}
+                    placeholder="Where to? (e.g. Kyoto, Amalfi Coast)"
+                    aria-label="Destination"
+                    className="w-full min-h-[54px] bg-transparent text-navy-900 font-semibold text-[15px] py-3.5 pr-10 outline-none placeholder:font-normal placeholder:text-navy-700/40"
+                  />
+                  {formData.destination && (
+                    <button
+                      type="button"
+                      onClick={() => handleChange('destination', '')}
+                      aria-label="Clear destination"
+                      className="absolute right-2 w-9 h-9 rounded-full flex items-center justify-center text-navy-700/40 hover:text-navy-900 hover:bg-gray-100 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white rounded-2xl shadow-lg border border-navy-900/10 p-3 space-y-2.5">
+                {computedLegs.map((leg, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-parchment-100/75 rounded-xl px-3 py-2 border border-navy-900/5"
+                  >
+                    <span className="w-6 h-6 rounded-full bg-navy-900 text-gold-500 text-xs font-bold flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+
+                    <div className="flex-1 min-w-[130px]">
+                      <input
+                        type="text"
+                        value={leg.destination}
+                        onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
+                        placeholder={idx === 0 ? 'First city (e.g. Rome)' : 'Next city (e.g. London)'}
+                        aria-label={`Stop ${idx + 1} city`}
+                        className="w-full bg-transparent text-[15px] font-semibold text-navy-900 outline-none placeholder:font-normal placeholder:text-navy-700/40"
+                      />
+                      {leg.startDate && leg.endDate && (
+                        <span className="block text-[11px] font-medium text-navy-700/55 leading-tight mt-0.5">
+                          {leg.startDate === leg.endDate
+                            ? formatShortDate(leg.startDate)
+                            : `${formatShortDate(leg.startDate)} – ${formatShortDate(leg.endDate)}`}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Exact Days Stepper */}
+                    <div className="flex items-center gap-1 bg-white rounded-xl p-1 border border-navy-900/10 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateLegDays(idx, -1)}
+                        aria-label={`Decrease days in stop ${idx + 1}`}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4" />
+                        </svg>
+                      </button>
+                      <span className="min-w-[2.5rem] text-center text-xs font-bold text-navy-900">
+                        {leg.days}d
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateLegDays(idx, 1)}
+                        aria-label={`Increase days in stop ${idx + 1}`}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLeg(idx)}
+                      aria-label={`Remove stop ${idx + 1}`}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-navy-700/40 hover:text-red-500 hover:bg-red-50 transition-colors shrink-0"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Add City + Quick Picks Row */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2.5 pb-0.5">
+              <button
+                type="button"
+                onClick={handleAddCityLeg}
+                className="shrink-0 px-3 py-1.5 min-h-[34px] rounded-full text-xs font-semibold text-navy-900 bg-white border border-dashed border-gold-600/70 hover:bg-parchment-100 transition-colors inline-flex items-center gap-1"
+              >
+                <svg className="w-3.5 h-3.5 text-gold-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                {isMultiCity ? 'Add stop' : 'Add city'}
               </button>
 
+              {!isMultiCity &&
+                DESTINATION_EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => handleExampleClick(example)}
+                    className={`shrink-0 px-3 py-1.5 min-h-[34px] rounded-full text-xs font-medium transition-all border ${
+                      formData.destination === example
+                        ? 'bg-navy-900 text-gold-500 border-navy-900'
+                        : 'bg-parchment-100 text-navy-700/80 border-navy-900/5 hover:border-gold-500/60 hover:bg-white'
+                    }`}
+                  >
+                    {example}
+                  </button>
+                ))}
+            </div>
+
+            {errors.destination && (
+              <p className="text-red-500 text-xs font-medium ml-2 mt-1.5">{errors.destination}</p>
+            )}
           </div>
-       </div>
+
+          {/* Single Date Range Picker */}
+          <DateRangePicker
+            startDate={formData.startDate}
+            endDate={formData.endDate}
+            onChange={handleDateRangeChange}
+            error={errors.dates}
+          />
+
+          {/* Minimalist Pace & Budget Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-navy-700/70 mb-2 pl-1">
+                Pace
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-parchment-100 p-1 rounded-2xl border border-navy-900/10">
+                {TRIP_PACES.map((pace) => {
+                  const active = selectedPace === pace;
+                  return (
+                    <button
+                      key={pace}
+                      type="button"
+                      onClick={() => handleChange('pace', pace)}
+                      className={`min-h-[44px] px-2 rounded-xl text-[13px] font-semibold transition-all whitespace-nowrap ${
+                        active
+                          ? 'bg-navy-900 text-gold-500 shadow-sm'
+                          : 'text-navy-700/75 hover:bg-white/80 hover:text-navy-900'
+                      }`}
+                    >
+                      {pace}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-navy-700/70 mb-2 pl-1">
+                Budget
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-parchment-100 p-1 rounded-2xl border border-navy-900/10">
+                {TRIP_BUDGETS.map((budget) => {
+                  const active = selectedBudget === budget;
+                  return (
+                    <button
+                      key={budget}
+                      type="button"
+                      title={budget}
+                      aria-label={budget}
+                      onClick={() => handleChange('budget', budget)}
+                      className={`min-h-[44px] px-2 rounded-xl text-[15px] font-bold tracking-wider transition-all ${
+                        active
+                          ? 'bg-navy-900 text-gold-500 shadow-sm'
+                          : 'text-navy-700/70 hover:bg-white/80 hover:text-navy-900'
+                      }`}
+                    >
+                      {BUDGET_SYMBOLS[budget]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Travelers */}
+          <div className="pt-1 border-t border-gray-100">
+            <div className="flex items-center justify-between py-2">
+              <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-navy-700/70 pl-1">
+                Travelers
+              </label>
+              <div className="flex items-center gap-2 bg-parchment-100 rounded-full p-1 border border-navy-900/10">
+                <button
+                  type="button"
+                  onClick={() => handleTravelerCount(-1)}
+                  aria-label="Decrease travelers"
+                  className="w-10 h-10 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-navy-900 hover:text-gold-500 transition-colors active:scale-95"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4" />
+                  </svg>
+                </button>
+                <span className="w-8 text-center font-semibold text-navy-900 text-[15px]">
+                  {formData.travelers.count}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleTravelerCount(1)}
+                  aria-label="Increase travelers"
+                  className="w-10 h-10 rounded-full bg-white text-navy-900 shadow-sm flex items-center justify-center hover:bg-navy-900 hover:text-gold-500 transition-colors active:scale-95"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {formData.travelers.count > 0 && (
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <span className="text-xs font-medium text-navy-700/55 mr-1 pl-1">Ages</span>
+                {Array.from({ length: formData.travelers.count }).map((_, idx) => (
+                  <div key={idx} className="relative">
+                    <select
+                      value={currentAgesArray[idx] || '25'}
+                      onChange={(e) => handleAgeChange(idx, e.target.value)}
+                      aria-label={`Traveler ${idx + 1} age`}
+                      className="appearance-none min-h-[40px] bg-parchment-100/80 border border-navy-900/10 text-navy-900 text-sm font-semibold py-2 pl-3.5 pr-8 rounded-xl focus:outline-none focus:border-gold-500 focus:bg-white cursor-pointer transition-colors"
+                    >
+                      {ageOptions.map((age) => (
+                        <option key={age} value={age}>
+                          {age}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-navy-700/45">
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Notes */}
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-navy-700/70 mb-2 pl-1">
+              Notes
+            </label>
+            <textarea
+              value={formData.preferences}
+              onChange={(e) => handleChange('preferences', e.target.value)}
+              placeholder="Food, interests, transit preferences, or must-sees..."
+              rows={2}
+              className="w-full bg-parchment-100/70 border border-navy-900/10 focus:border-gold-500 focus:bg-white focus:ring-2 focus:ring-gold-500/20 rounded-2xl px-4 py-3 text-[15px] text-navy-900 placeholder:text-navy-700/40 resize-none outline-none transition-all"
+            />
+          </div>
+
+          {/* Submit CTA */}
+          <button
+            type="button"
+            onClick={validateAndSubmit}
+            disabled={isLoading}
+            className={`w-full min-h-[52px] py-3.5 rounded-xl text-sm font-bold tracking-[0.14em] uppercase shadow-lg transition-all duration-200 ${
+              isLoading
+                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                : 'bg-navy-900 text-gold-500 hover:bg-navy-800 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0'
+            }`}
+          >
+            {isLoading ? (
+              <span className="flex items-center justify-center gap-2.5">
+                <svg className="animate-spin h-4 w-4 text-gold-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Charting...
+              </span>
+            ) : (
+              'Chart Voyage'
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
