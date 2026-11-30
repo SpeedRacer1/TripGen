@@ -210,6 +210,30 @@ function getBudgetGuidance(budget: string): string {
   }
 }
 
+interface ExpectedDay {
+  dayNumber: number;
+  dayLabel: string;
+  date: string;
+}
+
+function buildExpectedDays(startDate?: string, endDate?: string): ExpectedDay[] {
+  if (!startDate || !endDate) return [];
+  const sMatch = startDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const eMatch = endDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!sMatch || !eMatch) return [];
+  const startUtc = Date.UTC(Number(sMatch[1]), Number(sMatch[2]) - 1, Number(sMatch[3]));
+  const endUtc = Date.UTC(Number(eMatch[1]), Number(eMatch[2]) - 1, Number(eMatch[3]));
+  if (Number.isNaN(startUtc) || Number.isNaN(endUtc) || endUtc < startUtc) return [];
+  const totalDays = Math.min(Math.floor((endUtc - startUtc) / 86_400_000) + 1, 30);
+  const days: ExpectedDay[] = [];
+  for (let i = 0; i < totalDays; i++) {
+    const dt = new Date(startUtc + i * 86_400_000);
+    const iso = dt.toISOString().slice(0, 10);
+    days.push({ dayNumber: i + 1, dayLabel: `Day ${i + 1}`, date: iso });
+  }
+  return days;
+}
+
 function buildSingleOptionPrompt(
   formData: TripFormData,
   optionNumber: 1 | 2,
@@ -221,6 +245,7 @@ function buildSingleOptionPrompt(
   const destination = formData.destination.trim();
   const pace = formData.pace || "Balanced";
   const budget = formData.budget || "Mid-Range";
+  const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
   const validLegs = Array.isArray(formData.legs)
     ? formData.legs.filter((l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0)
     : [];
@@ -236,12 +261,19 @@ function buildSingleOptionPrompt(
           .join("\n")}\nInclude realistic inter-city transit details in "mainTransport" on transition days between legs.\n`
       : "";
 
+  const expectedDaysLine =
+    expectedDays.length > 0
+      ? `\n- Required Days (${expectedDays.length} days total — emit EVERY SINGLE DAY without skipping any): ${expectedDays
+          .map((d) => `${d.dayLabel} (${d.date})`)
+          .join(", ")}`
+      : "";
+
   let prompt = `
 Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
 
 Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and note inter-city transport in mainTransport)
-- Dates: ${formData.startDate} to ${formData.endDate}
+- Dates: ${formData.startDate} to ${formData.endDate}${expectedDaysLine}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
@@ -249,7 +281,7 @@ Trip Details:
 ${legsSection}
 
 CRITICAL REQUIREMENTS:
-1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, and follow the requested Travel Pace and Budget Tier strictly.
+1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Pace and Budget Tier strictly.
 2. Use REAL, specific, searchable landmark, attraction, park, museum, or restaurant names in "title" and the neighborhood + city in "location".
 3. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
 4. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
@@ -437,15 +469,129 @@ const singleOptionResponseSchema = {
   required: ["options"],
 };
 
-function tryParseJsonLine(line: string): Record<string, unknown> | null {
-  const trimmed = line.trim();
-  if (!trimmed || trimmed.startsWith("```")) return null;
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
-  try {
-    return JSON.parse(trimmed) as Record<string, unknown>;
-  } catch {
-    return null;
+const missingDaysResponseSchema = {
+  type: Type.OBJECT,
+  properties: {
+    days: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          date: { type: Type.STRING },
+          day: { type: Type.STRING },
+          mainTransport: { type: Type.STRING },
+          morning: { type: Type.ARRAY, items: activityItemSchema },
+          afternoon: { type: Type.ARRAY, items: activityItemSchema },
+          evening: { type: Type.ARRAY, items: activityItemSchema },
+        },
+        required: ["date", "day", "morning", "afternoon", "evening"],
+      },
+    },
+  },
+  required: ["days"],
+};
+
+function sanitizeJsonStringControls(raw: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+      } else if (ch === "\\") {
+        out += ch;
+        escaped = true;
+      } else if (ch === '"') {
+        out += ch;
+        inString = false;
+      } else if (ch === "\n") {
+        out += "\\n";
+      } else if (ch === "\r") {
+        out += "\\r";
+      } else if (ch === "\t") {
+        out += "\\t";
+      } else {
+        out += ch;
+      }
+    } else {
+      if (ch === '"') inString = true;
+      out += ch;
+    }
   }
+  return out;
+}
+
+function tryParseJsonObject(raw: string): Record<string, unknown> | null {
+  const sanitized = sanitizeJsonStringControls(raw.trim());
+  try {
+    return JSON.parse(sanitized) as Record<string, unknown>;
+  } catch {
+    // Attempt minor repair for trailing commas before } or ]
+    try {
+      const repaired = sanitized.replace(/,\s*([}\]])/g, "$1");
+      return JSON.parse(repaired) as Record<string, unknown>;
+    } catch (err) {
+      console.warn("Dropped unparseable NDJSON object:", raw.slice(0, 200), err);
+      return null;
+    }
+  }
+}
+
+/**
+ * Extracts all complete top-level `{ ... }` JSON objects from a streaming text buffer,
+ * handling multi-line objects and literal newlines inside string values.
+ */
+function extractJsonObjects(buffer: string): {
+  objects: Record<string, unknown>[];
+  remainder: string;
+} {
+  const objects: Record<string, unknown>[] = [];
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let startIdx = -1;
+  let lastConsumed = 0;
+
+  for (let i = 0; i < buffer.length; i++) {
+    const ch = buffer[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      if (depth === 0) startIdx = i;
+      depth++;
+    } else if (ch === "}") {
+      if (depth > 0) {
+        depth--;
+        if (depth === 0 && startIdx !== -1) {
+          const rawObj = buffer.slice(startIdx, i + 1);
+          const parsed = tryParseJsonObject(rawObj);
+          if (parsed && typeof parsed.type === "string") {
+            objects.push(parsed);
+          }
+          startIdx = -1;
+          lastConsumed = i + 1;
+        }
+      }
+    }
+  }
+
+  const remainder =
+    startIdx !== -1 ? buffer.slice(startIdx) : buffer.slice(lastConsumed);
+  return { objects, remainder };
 }
 
 /**
@@ -537,6 +683,8 @@ export const generateItineraryStream = onRequest(
       res.write(`data: ${JSON.stringify(payload)}\n\n`);
     };
 
+    const emittedDays: DaySchedule[] = [];
+
     const emitParsedEvent = async (parsed: Record<string, unknown>) => {
       if (parsed.type === "day" && parsed.day && typeof parsed.day === "object") {
         const enrichedDay = await enrichDaySchedule(
@@ -545,6 +693,7 @@ export const generateItineraryStream = onRequest(
           formData.destination.trim(),
           placesApiKey
         );
+        emittedDays.push(enrichedDay);
         sendEvent({ type: "day", day: enrichedDay });
       } else {
         sendEvent(parsed);
@@ -576,23 +725,86 @@ export const generateItineraryStream = onRequest(
         if (!text) continue;
         buffer += text;
 
-        let newlineIdx = buffer.indexOf("\n");
-        while (newlineIdx !== -1) {
-          const line = buffer.slice(0, newlineIdx);
-          buffer = buffer.slice(newlineIdx + 1);
-          const parsed = tryParseJsonLine(line);
-          if (parsed && typeof parsed.type === "string") {
-            await emitParsedEvent(parsed);
-          }
-          newlineIdx = buffer.indexOf("\n");
+        const { objects, remainder } = extractJsonObjects(buffer);
+        buffer = remainder;
+        for (const parsed of objects) {
+          await emitParsedEvent(parsed);
         }
       }
 
-      // Flush any trailing final JSON line without a trailing newline
+      // Flush any trailing object remaining in the buffer
       if (buffer.trim()) {
-        const parsed = tryParseJsonLine(buffer);
-        if (parsed && typeof parsed.type === "string") {
+        const { objects } = extractJsonObjects(buffer);
+        for (const parsed of objects) {
           await emitParsedEvent(parsed);
+        }
+      }
+
+      // Completeness check: backfill any skipped or dropped day(s) before ending stream
+      const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
+      if (expectedDays.length > 0 && emittedDays.length > 0) {
+        const emittedDates = new Set(
+          emittedDays.map((d) => (d.date || "").trim()).filter(Boolean)
+        );
+        const emittedDayNums = new Set(
+          emittedDays
+            .map((d) => {
+              const m = (d.day || "").match(/(\d+)/);
+              return m ? Number(m[1]) : null;
+            })
+            .filter((n): n is number => n !== null)
+        );
+        const missingDays = expectedDays.filter(
+          (exp) => !emittedDates.has(exp.date) && !emittedDayNums.has(exp.dayNumber)
+        );
+
+        if (missingDays.length > 0) {
+          console.warn(
+            "Backfilling missing itinerary days:",
+            missingDays.map((d) => `${d.dayLabel} (${d.date})`).join(", ")
+          );
+          try {
+            const existingTitles = emittedDays
+              .flatMap((d) => [...(d.morning || []), ...(d.afternoon || []), ...(d.evening || [])])
+              .map((a) => a.title)
+              .filter(Boolean)
+              .slice(0, 45);
+            const backfillPrompt = `
+Generate ONLY the following missing day(s) for a ${formData.pace || "Balanced"} / ${formData.budget || "Mid-Range"} trip to ${formData.destination.trim()} (${formData.travelers?.count ?? 1} traveler(s), ages ${formData.travelers?.ages ?? "25"}):
+${missingDays.map((d) => `- ${d.dayLabel} (${d.date})`).join("\n")}
+
+Requirements:
+1. Return one complete day object per missing day listed above, with exact "day" and "date" values.
+2. Fill morning, afternoon, and evening with real, specific, searchable places + accurate lat/lng coordinates.
+3. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
+`;
+            const backfillRes = await ai.models.generateContent({
+              model: "gemini-3.6-flash",
+              contents: backfillPrompt,
+              config: {
+                responseMimeType: "application/json",
+                responseSchema: missingDaysResponseSchema,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            });
+            const parsedBackfill = JSON.parse(backfillRes.text || "{}") as {
+              days?: DaySchedule[];
+            };
+            if (Array.isArray(parsedBackfill.days)) {
+              for (const dayObj of parsedBackfill.days) {
+                const enrichedDay = await enrichDaySchedule(
+                  db,
+                  dayObj,
+                  formData.destination.trim(),
+                  placesApiKey
+                );
+                emittedDays.push(enrichedDay);
+                sendEvent({ type: "day", day: enrichedDay });
+              }
+            }
+          } catch (backfillErr) {
+            console.error("Failed to backfill missing itinerary days:", backfillErr);
+          }
         }
       }
 

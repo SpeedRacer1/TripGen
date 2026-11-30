@@ -272,17 +272,25 @@ export const generateItineraryStream = async (
       onUpdate({ ...currentOption, schedule: [...currentOption.schedule] });
     } else if (evt.type === "day" && evt.day) {
       const dayObj = evt.day as DaySchedule;
+      const normalizedDay: DaySchedule = {
+        ...dayObj,
+        morning: Array.isArray(dayObj.morning) ? dayObj.morning : [],
+        afternoon: Array.isArray(dayObj.afternoon) ? dayObj.afternoon : [],
+        evening: Array.isArray(dayObj.evening) ? dayObj.evening : [],
+      };
+      const dayKey = (d: DaySchedule) => (d.date || d.day || "").trim().toLowerCase();
+      const daySortKey = (d: DaySchedule): string => {
+        if (d.date && /^\d{4}-\d{2}-\d{2}$/.test(d.date.trim())) return d.date.trim();
+        const m = (d.day || "").match(/(\d+)/);
+        return m ? `9999-${m[1].padStart(4, "0")}` : "9999-9999";
+      };
+      const incomingKey = dayKey(normalizedDay);
+      const nextSchedule = currentOption.schedule.filter((d) => dayKey(d) !== incomingKey);
+      nextSchedule.push(normalizedDay);
+      nextSchedule.sort((a, b) => daySortKey(a).localeCompare(daySortKey(b)));
       currentOption = {
         ...currentOption,
-        schedule: [
-          ...currentOption.schedule,
-          {
-            ...dayObj,
-            morning: Array.isArray(dayObj.morning) ? dayObj.morning : [],
-            afternoon: Array.isArray(dayObj.afternoon) ? dayObj.afternoon : [],
-            evening: Array.isArray(dayObj.evening) ? dayObj.evening : [],
-          },
-        ],
+        schedule: nextSchedule,
       };
       onUpdate({ ...currentOption, schedule: [...currentOption.schedule] });
     } else if (evt.type === "accommodations" && Array.isArray(evt.accommodations)) {
