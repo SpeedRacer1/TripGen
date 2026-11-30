@@ -388,6 +388,7 @@ const App: React.FC = () => {
         await saveUserTrip(currentUser.uid, newTrip);
         showToast("Trip saved to your profile.");
     } catch (e) { 
+        console.error("Failed to save trip:", e);
         setSavedTrips(prevTrips);
         setActiveSavedTripId(prevActiveId);
         showToast("Failed to save trip.");

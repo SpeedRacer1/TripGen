@@ -1,6 +1,6 @@
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
-import { getFirestore } from "firebase/firestore";
+import { initializeFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import { getFunctions } from "firebase/functions";
 
@@ -25,7 +25,7 @@ const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(fireb
 export const auth = app.auth();
 
 // Initialize Firestore (Modular, passing compat app)
-export const db = getFirestore(app);
+export const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
 
 // Initialize Storage & Cloud Functions (Modular)
 export const storage = getStorage(app);
