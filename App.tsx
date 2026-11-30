@@ -3,6 +3,7 @@ import { CompassBackground } from './components/CompassBackground';
 import { TripForm } from './components/TripForm';
 import { ItineraryDisplay } from './components/ItineraryDisplay';
 import { JournalComponent } from './components/JournalComponent';
+import { TripLoadingScreen } from './components/TripLoadingScreen';
 import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal, ActivityDetail, ActivityPeriod } from './types';
 import { generateItinerary, generateItineraryStream } from './services/geminiService';
 import { auth, db, isFirebaseConfigured } from './firebaseConfig';
@@ -25,14 +26,6 @@ import {
   saveUserSettings,
 } from './services/voyageService';
 import { uploadJournalPhoto } from './services/storageService';
-
-const LOADING_IMAGES = [
-  "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?q=80&w=2021&auto=format&fit=crop",
-  "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?q=80&w=2070&auto=format&fit=crop", 
-  "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=2073&auto=format&fit=crop",
-  "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?q=80&w=2144&auto=format&fit=crop",
-  "https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=2070&auto=format&fit=crop"
-];
 
 type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
 
@@ -58,7 +51,6 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isGeneratingOption2, setIsGeneratingOption2] = useState(false);
-  const [loadingImageIndex, setLoadingImageIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   
   // Shared View State
@@ -92,16 +84,6 @@ const App: React.FC = () => {
     { bg: 'bg-indigo-500', text: 'text-white', badgeBorder: 'border-indigo-200 text-indigo-100', iconBg: 'bg-indigo-700' },
     { bg: 'bg-teal-500', text: 'text-white', badgeBorder: 'border-teal-200 text-teal-100', iconBg: 'bg-teal-700' },
   ];
-
-  useEffect(() => {
-    let interval: any;
-    if (isLoading) {
-      interval = setInterval(() => {
-        setLoadingImageIndex((prev) => (prev + 1) % LOADING_IMAGES.length);
-      }, 3000);
-    }
-    return () => clearInterval(interval);
-  }, [isLoading]);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
@@ -529,17 +511,7 @@ const App: React.FC = () => {
   };
 
   if (isLoading) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900 text-white overflow-hidden">
-        {LOADING_IMAGES.map((img, index) => (
-          <div key={img} className={`absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ${index === loadingImageIndex ? 'opacity-40' : 'opacity-0'}`} style={{ backgroundImage: `url(${img})` }} />
-        ))}
-        <div className="relative z-10 text-center">
-          <div className="inline-block animate-spin rounded-full h-16 w-16 border-t-2 border-white mb-8"></div>
-          <h2 className="text-4xl font-serif font-bold tracking-widest text-white">Charting Course...</h2>
-        </div>
-      </div>
-    );
+    return <TripLoadingScreen formData={formData} />;
   }
 
   return (
