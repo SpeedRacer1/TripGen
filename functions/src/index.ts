@@ -23,12 +23,25 @@ const GUEST_DAILY_LIMIT = 1;
 const USER_DAILY_LIMIT = 15;
 const GUEST_SWAP_DAILY_LIMIT = 6;
 const USER_SWAP_DAILY_LIMIT = 60;
+const GUEST_IMPORT_DAILY_LIMIT = 10;
+const USER_IMPORT_DAILY_LIMIT = 40;
 
 interface TripLeg {
   destination: string;
   days: number;
   startDate?: string;
   endDate?: string;
+}
+
+interface BookingImportAttachment {
+  name?: string;
+  mimeType: string;
+  base64Data: string;
+}
+
+interface ParseBookingImportRequest {
+  attachments?: BookingImportAttachment[];
+  rawText?: string;
 }
 
 interface TravelerInfo {
@@ -115,7 +128,7 @@ async function enforceRateLimit(
   uid: string | undefined,
   isAnonymous: boolean,
   clientIp: string,
-  action: "generate" | "swap" = "generate"
+  action: "generate" | "swap" | "import" = "generate"
 ): Promise<void> {
   const isSignedIn = Boolean(uid && !isAnonymous);
   const limit =
@@ -123,11 +136,15 @@ async function enforceRateLimit(
       ? isSignedIn
         ? USER_SWAP_DAILY_LIMIT
         : GUEST_SWAP_DAILY_LIMIT
-      : isSignedIn
-        ? USER_DAILY_LIMIT
-        : GUEST_DAILY_LIMIT;
+      : action === "import"
+        ? isSignedIn
+          ? USER_IMPORT_DAILY_LIMIT
+          : GUEST_IMPORT_DAILY_LIMIT
+        : isSignedIn
+          ? USER_DAILY_LIMIT
+          : GUEST_DAILY_LIMIT;
   const actorKey = isSignedIn ? `u_${uid}` : `ip_${hashIdentifier(clientIp)}`;
-  const prefix = action === "swap" ? "swap_" : "";
+  const prefix = action === "generate" ? "" : `${action}_`;
   const docId = `${prefix}${getTodayUtcKey()}_${actorKey}`;
   const ref = db.collection("rate_limits").doc(docId);
 
@@ -141,14 +158,18 @@ async function enforceRateLimit(
           "resource-exhausted",
           action === "swap"
             ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your voyage!"
-            : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
+            : action === "import"
+              ? "You've reached the guest booking import limit for today. Sign in for free to keep importing trips!"
+              : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
         );
       }
       throw new HttpsError(
         "resource-exhausted",
         action === "swap"
           ? "Daily activity swap limit reached. Please try again tomorrow."
-          : "Daily itinerary generation limit reached. Please try again tomorrow."
+          : action === "import"
+            ? "Daily booking import limit reached. Please try again tomorrow."
+            : "Daily itinerary generation limit reached. Please try again tomorrow."
       );
     }
 
@@ -827,3 +848,257 @@ CRITICAL REQUIREMENTS:
     }
   }
 );
+
+const ALLOWED_IMPORT_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const MAX_ATTACHMENTS = 3;
+const MAX_BASE64_CHARS = 6 * 1024 * 1024; // ~4.5 MB raw binary per file
+const MAX_RAW_TEXT_CHARS = 25000;
+
+const bookingImportResponseSchema = {
+  type: Type.OBJECT,
+  properties: {
+    destination: {
+      type: Type.STRING,
+      description: "Primary destination or 'City 1 & City 2' summary.",
+    },
+    startDate: {
+      type: Type.STRING,
+      description: "Trip departure/arrival date in YYYY-MM-DD format, if found.",
+    },
+    endDate: {
+      type: Type.STRING,
+      description: "Trip return/final date in YYYY-MM-DD format, if found.",
+    },
+    travelerCount: {
+      type: Type.INTEGER,
+      description: "Number of travelers detected (default 1 if unknown).",
+    },
+    legs: {
+      type: Type.ARRAY,
+      description: "Ordered city/region stops with exact dates and inclusive day counts.",
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          destination: { type: Type.STRING },
+          days: { type: Type.INTEGER },
+          startDate: { type: Type.STRING },
+          endDate: { type: Type.STRING },
+        },
+        required: ["destination", "days"],
+      },
+    },
+    notesSummary: {
+      type: Type.STRING,
+      description:
+        "Concise summary of flight arrival/departure times, booked hotels/neighborhoods, or confirmed tours to help plan the itinerary.",
+    },
+    detectedItems: {
+      type: Type.ARRAY,
+      description: "Up to 6 short human-readable badges of what was extracted.",
+      items: { type: Type.STRING },
+    },
+  },
+  required: ["destination", "legs", "detectedItems"],
+};
+
+function isIsoDate(val: unknown): val is string {
+  return typeof val === "string" && /^\d{4}-\d{2}-\d{2}$/.test(val.trim());
+}
+
+/**
+ * Multimodal Booking Import: extracts destinations, multi-city leg dates,
+ * traveler count, and flight/hotel context from uploaded PDFs, screenshots,
+ * or pasted confirmation emails. Files are processed in memory and never stored.
+ */
+export const parseBookingImport = onCall(
+  {
+    secrets: [geminiApiKey],
+    timeoutSeconds: 60,
+    memory: "512MiB",
+    enforceAppCheck: false,
+  },
+  async (request) => {
+    const data = request.data as ParseBookingImportRequest | undefined;
+    const rawAttachments = Array.isArray(data?.attachments) ? data.attachments : [];
+    const rawText = typeof data?.rawText === "string" ? data.rawText.trim() : "";
+
+    if (rawAttachments.length === 0 && !rawText) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Upload a PDF/screenshot or paste a booking confirmation email."
+      );
+    }
+
+    if (rawAttachments.length > MAX_ATTACHMENTS) {
+      throw new HttpsError(
+        "invalid-argument",
+        `You can upload up to ${MAX_ATTACHMENTS} files at once.`
+      );
+    }
+
+    const validatedAttachments: BookingImportAttachment[] = [];
+    for (const att of rawAttachments) {
+      if (
+        !att ||
+        typeof att.mimeType !== "string" ||
+        !ALLOWED_IMPORT_MIME_TYPES.has(att.mimeType) ||
+        typeof att.base64Data !== "string" ||
+        !att.base64Data.trim()
+      ) {
+        throw new HttpsError(
+          "invalid-argument",
+          "Unsupported file format. Please upload PDF, PNG, JPG, or WebP files."
+        );
+      }
+      if (att.base64Data.length > MAX_BASE64_CHARS) {
+        throw new HttpsError(
+          "invalid-argument",
+          "One of the uploaded files is too large (max ~4 MB per file)."
+        );
+      }
+      validatedAttachments.push({
+        name: att.name,
+        mimeType: att.mimeType,
+        base64Data: att.base64Data.trim(),
+      });
+    }
+
+    const uid = request.auth?.uid;
+    const isAnonymous =
+      request.auth?.token?.firebase?.sign_in_provider === "anonymous";
+    const forwardedFor = request.rawRequest.headers["x-forwarded-for"];
+    const clientIp =
+      (Array.isArray(forwardedFor)
+        ? forwardedFor[0]
+        : forwardedFor?.split(",")[0]?.trim()) ||
+      request.rawRequest.ip ||
+      "unknown";
+
+    await enforceRateLimit(uid, isAnonymous, clientIp, "import");
+
+    const apiKey = geminiApiKey.value();
+    if (!apiKey) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Server GEMINI_API_KEY secret is not configured."
+      );
+    }
+
+    const instruction = `
+Extract structured trip planning details from the attached travel confirmation(s) (flight e-ticket, hotel reservation, train ticket, or itinerary email).
+
+RULES:
+1. Identify the destination city/region(s) visited (exclude the traveler's home departure airport/city unless it is clearly a stay destination).
+2. Extract exact YYYY-MM-DD dates for the overall trip (startDate = arrival/start of trip, endDate = departure/end of trip) and for each city leg in chronological order.
+3. For each city leg, compute inclusive "days" (>= 1). If only 1 city is visited, still return 1 leg in "legs".
+4. Count distinct travelers/passengers if named or listed (default to 1 if not mentioned).
+5. Put useful logistics into "notesSummary" (e.g., landing/departure times, booked hotel names & neighborhoods, inter-city flights/trains) in 1-3 concise sentences.
+6. Return up to 6 short human-readable strings in "detectedItems" summarizing what was found (e.g., "Flight → Rome (Dec 14)", "Hotel Artemide (Rome)", "2 travelers").
+7. If no travel dates or destinations can be found at all, return empty string for destination and empty legs array.
+`;
+
+    const parts: Array<
+      { text: string } | { inlineData: { mimeType: string; data: string } }
+    > = [{ text: instruction }];
+
+    if (rawText) {
+      parts.push({
+        text: `PASTED CONFIRMATION TEXT:\n${rawText.slice(0, MAX_RAW_TEXT_CHARS)}`,
+      });
+    }
+
+    for (const att of validatedAttachments) {
+      parts.push({
+        inlineData: {
+          mimeType: att.mimeType,
+          data: att.base64Data,
+        },
+      });
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: "gemini-3.6-flash",
+        contents: [{ role: "user", parts }],
+        config: {
+          thinkingConfig: { thinkingBudget: 0 },
+          responseMimeType: "application/json",
+          responseSchema: bookingImportResponseSchema,
+        },
+      });
+
+      if (!response.text) {
+        throw new HttpsError("internal", "Could not extract trip details.");
+      }
+
+      const raw = JSON.parse(response.text) as {
+        destination?: string;
+        startDate?: string;
+        endDate?: string;
+        travelerCount?: number;
+        legs?: TripLeg[];
+        notesSummary?: string;
+        detectedItems?: string[];
+      };
+
+      const cleanLegs: TripLeg[] = Array.isArray(raw.legs)
+        ? raw.legs
+            .filter((l) => l && typeof l.destination === "string" && l.destination.trim())
+            .map((l) => ({
+              destination: l.destination.trim(),
+              days: Math.max(1, Math.min(60, Math.round(Number(l.days) || 1))),
+              ...(isIsoDate(l.startDate) ? { startDate: l.startDate.trim() } : {}),
+              ...(isIsoDate(l.endDate) ? { endDate: l.endDate.trim() } : {}),
+            }))
+        : [];
+
+      const destination =
+        (typeof raw.destination === "string" && raw.destination.trim()) ||
+        cleanLegs.map((l) => l.destination).join(" & ");
+
+      if (!destination && cleanLegs.length === 0) {
+        throw new HttpsError(
+          "invalid-argument",
+          "We couldn't spot a travel destination or dates in that file. Try a flight/hotel confirmation PDF, screenshot, or email text."
+        );
+      }
+
+      return {
+        destination,
+        legs: cleanLegs,
+        startDate: isIsoDate(raw.startDate)
+          ? raw.startDate.trim()
+          : cleanLegs[0]?.startDate,
+        endDate: isIsoDate(raw.endDate)
+          ? raw.endDate.trim()
+          : cleanLegs[cleanLegs.length - 1]?.endDate,
+        travelerCount:
+          typeof raw.travelerCount === "number" && raw.travelerCount >= 1
+            ? Math.min(20, Math.round(raw.travelerCount))
+            : undefined,
+        notesSummary:
+          typeof raw.notesSummary === "string" ? raw.notesSummary.trim() : undefined,
+        detectedItems: Array.isArray(raw.detectedItems)
+          ? raw.detectedItems
+              .filter((s): s is string => typeof s === "string" && Boolean(s.trim()))
+              .slice(0, 6)
+          : [],
+      };
+    } catch (err: unknown) {
+      if (err instanceof HttpsError) throw err;
+      console.error("parseBookingImport error:", err);
+      throw new HttpsError(
+        "internal",
+        "Failed to read booking confirmation. Please try again."
+      );
+    }
+  }
+);
+
