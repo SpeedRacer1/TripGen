@@ -515,7 +515,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen relative font-sans text-navy-900 bg-gray-100 pb-32 md:pb-0">
+    <div className="min-h-screen relative overflow-x-clip font-sans text-navy-900 bg-gray-100 pb-32 md:pb-0">
       <div className="fixed inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: "url('https://www.transparenttextures.com/patterns/cubes.png')" }}></div>
       <CompassBackground />
 
@@ -575,7 +575,7 @@ const App: React.FC = () => {
         {view === 'HOME' && (
           !itinerary ? (
             <div className="animate-fade-in-up relative">
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-gradient-to-r from-blue-200/40 via-purple-200/40 to-pink-200/40 blur-3xl rounded-full pointer-events-none -z-10"></div>
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-[800px] h-[500px] bg-gradient-to-r from-blue-200/40 via-purple-200/40 to-pink-200/40 blur-3xl rounded-full pointer-events-none -z-10"></div>
                  <TripForm 
                   formData={formData} 
                   setFormData={setFormData} 
