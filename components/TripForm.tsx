@@ -8,6 +8,7 @@ import {
   TripBudget,
   TRIP_PACES,
   TRIP_BUDGETS,
+  BookingImportResult,
 } from '../types';
 import {
   DateRangePicker,
@@ -15,6 +16,7 @@ import {
   diffDaysInclusive,
   formatShortDate,
 } from './DateRangePicker';
+import { BookingImportModal } from './BookingImportModal';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -52,6 +54,14 @@ function computeLegsWithDates(legs: TripLeg[], startDate: string): TripLeg[] {
   });
 }
 
+function splitEvenly(legs: TripLeg[], totalDays: number): TripLeg[] {
+  if (legs.length === 0) return legs;
+  const target = Math.max(legs.length, totalDays);
+  const base = Math.floor(target / legs.length);
+  const remainder = target % legs.length;
+  return legs.map((l, i) => ({ ...l, days: base + (i < remainder ? 1 : 0) }));
+}
+
 function distributeDaysAcrossLegs(legs: TripLeg[], totalDays: number): TripLeg[] {
   if (legs.length === 0) return legs;
   const target = Math.max(legs.length, totalDays);
@@ -59,7 +69,6 @@ function distributeDaysAcrossLegs(legs: TripLeg[], totalDays: number): TripLeg[]
 
   if (currentSum === target) return legs;
 
-  // Proportional redistribution keeping at least 1 day per leg
   const scaled = legs.map((l) =>
     Math.max(1, Math.round((Math.max(1, l.days || 1) / currentSum) * target))
   );
@@ -101,11 +110,20 @@ export const TripForm: React.FC<TripFormProps> = ({
   userSettings,
 }) => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importedBadges, setImportedBadges] = useState<string[]>([]);
 
   const selectedPace: TripPace = formData.pace || 'Balanced';
   const selectedBudget: TripBudget = formData.budget || 'Mid-Range';
 
   const isMultiCity = Boolean(formData.legs && formData.legs.length >= 2);
+  const totalSelectedDays = useMemo(
+    () =>
+      formData.startDate && formData.endDate
+        ? diffDaysInclusive(formData.startDate, formData.endDate)
+        : 0,
+    [formData.startDate, formData.endDate]
+  );
 
   const computedLegs = useMemo(() => {
     if (!formData.legs || formData.legs.length === 0) return [];
@@ -134,6 +152,22 @@ export const TripForm: React.FC<TripFormProps> = ({
     clearError(field);
   };
 
+  const syncMultiCityState = (rawLegs: TripLeg[], currentStartDate: string, lockEndDate = false) => {
+    const withDates = computeLegsWithDates(rawLegs, currentStartDate);
+    const joinedDestination = withDates
+      .map((l) => l.destination.trim())
+      .filter(Boolean)
+      .join(' & ');
+    const lastEnd = withDates[withDates.length - 1]?.endDate;
+
+    setFormData((prev) => ({
+      ...prev,
+      destination: joinedDestination,
+      legs: withDates,
+      endDate: !lockEndDate && currentStartDate && lastEnd ? lastEnd : prev.endDate,
+    }));
+  };
+
   const handleDateRangeChange = (startDate: string, endDate: string) => {
     clearError('dates');
     setFormData((prev) => {
@@ -159,40 +193,26 @@ export const TripForm: React.FC<TripFormProps> = ({
     });
   };
 
-  const syncMultiCityState = (rawLegs: TripLeg[], currentStartDate: string) => {
-    const withDates = computeLegsWithDates(rawLegs, currentStartDate);
-    const joinedDestination = withDates
-      .map((l) => l.destination.trim())
-      .filter(Boolean)
-      .join(' & ');
-    const lastEnd = withDates[withDates.length - 1]?.endDate;
-
-    setFormData((prev) => ({
-      ...prev,
-      destination: joinedDestination,
-      legs: withDates,
-      endDate: currentStartDate && lastEnd ? lastEnd : prev.endDate,
-    }));
-  };
-
   const handleAddCityLeg = () => {
     clearError('destination');
-    const existingTotal =
-      formData.startDate && formData.endDate
-        ? diffDaysInclusive(formData.startDate, formData.endDate)
-        : 6;
+    const existingTotal = totalSelectedDays || 6;
 
     if (!isMultiCity) {
-      const firstDays = Math.max(1, Math.ceil(existingTotal / 2));
-      const secondDays = Math.max(1, existingTotal - firstDays);
-      const initialLegs: TripLeg[] = [
-        { destination: formData.destination.trim(), days: firstDays },
-        { destination: '', days: secondDays },
-      ];
-      syncMultiCityState(initialLegs, formData.startDate);
+      const initial = splitEvenly(
+        [
+          { destination: formData.destination.trim(), days: 1 },
+          { destination: '', days: 1 },
+        ],
+        existingTotal
+      );
+      syncMultiCityState(initial, formData.startDate, Boolean(totalSelectedDays));
     } else {
-      const nextLegs: TripLeg[] = [...(formData.legs || []), { destination: '', days: 2 }];
-      syncMultiCityState(nextLegs, formData.startDate);
+      const nextRaw: TripLeg[] = [...(formData.legs || []), { destination: '', days: 1 }];
+      const nextLegs =
+        totalSelectedDays >= nextRaw.length
+          ? splitEvenly(nextRaw, totalSelectedDays)
+          : nextRaw;
+      syncMultiCityState(nextLegs, formData.startDate, totalSelectedDays >= nextRaw.length);
     }
   };
 
@@ -201,14 +221,59 @@ export const TripForm: React.FC<TripFormProps> = ({
     const next = (formData.legs || []).map((leg, i) =>
       i === idx ? { ...leg, destination: city } : leg
     );
-    syncMultiCityState(next, formData.startDate);
+    syncMultiCityState(next, formData.startDate, true);
   };
 
-  const handleUpdateLegDays = (idx: number, delta: number) => {
-    const next = (formData.legs || []).map((leg, i) =>
-      i === idx ? { ...leg, days: Math.max(1, Math.min(30, (leg.days || 1) + delta)) } : leg
-    );
-    syncMultiCityState(next, formData.startDate);
+  // Locked-total 2-city drag slider (zero mental math)
+  const handleTwoCitySliderChange = (firstCityDays: number) => {
+    if (!formData.legs || formData.legs.length !== 2 || totalSelectedDays < 2) return;
+    const clampedFirst = Math.max(1, Math.min(totalSelectedDays - 1, firstCityDays));
+    const secondCityDays = totalSelectedDays - clampedFirst;
+    const next: TripLeg[] = [
+      { ...formData.legs[0], days: clampedFirst },
+      { ...formData.legs[1], days: secondCityDays },
+    ];
+    syncMultiCityState(next, formData.startDate, true);
+  };
+
+  // Locked-total stepper for 3+ cities (borrows from neighbor leg so total never drifts)
+  const handleLockedLegStep = (idx: number, delta: number) => {
+    if (!formData.legs || formData.legs.length < 3) return;
+    const next = formData.legs.map((l) => ({ ...l }));
+
+    if (totalSelectedDays >= next.length) {
+      if (delta > 0) {
+        // Find a neighbor leg with > 1 day to borrow from
+        let donorIdx = -1;
+        for (let offset = 1; offset < next.length; offset++) {
+          const candidate = (idx + offset) % next.length;
+          if ((next[candidate].days || 1) > 1) {
+            donorIdx = candidate;
+            break;
+          }
+        }
+        if (donorIdx === -1) return;
+        next[idx].days = (next[idx].days || 1) + 1;
+        next[donorIdx].days = (next[donorIdx].days || 1) - 1;
+      } else if (delta < 0) {
+        if ((next[idx].days || 1) <= 1) return;
+        const recipientIdx = (idx + 1) % next.length;
+        next[idx].days = (next[idx].days || 1) - 1;
+        next[recipientIdx].days = (next[recipientIdx].days || 1) + 1;
+      }
+      syncMultiCityState(next, formData.startDate, true);
+    } else {
+      next[idx].days = Math.max(1, Math.min(30, (next[idx].days || 1) + delta));
+      syncMultiCityState(next, formData.startDate, false);
+    }
+  };
+
+  const handleEvenSplit = () => {
+    if (!formData.legs || formData.legs.length < 2 || totalSelectedDays < formData.legs.length) {
+      return;
+    }
+    const even = splitEvenly(formData.legs, totalSelectedDays);
+    syncMultiCityState(even, formData.startDate, true);
   };
 
   const handleRemoveLeg = (idx: number) => {
@@ -221,7 +286,11 @@ export const TripForm: React.FC<TripFormProps> = ({
         legs: undefined,
       }));
     } else {
-      syncMultiCityState(remaining, formData.startDate);
+      const redistributed =
+        totalSelectedDays >= remaining.length
+          ? distributeDaysAcrossLegs(remaining, totalSelectedDays)
+          : remaining;
+      syncMultiCityState(redistributed, formData.startDate, totalSelectedDays >= remaining.length);
     }
   };
 
@@ -233,19 +302,12 @@ export const TripForm: React.FC<TripFormProps> = ({
       .filter(Boolean);
 
     if (parts.length >= 2) {
-      const total =
-        formData.startDate && formData.endDate
-          ? diffDaysInclusive(formData.startDate, formData.endDate)
-          : 6;
-      const firstDays = Math.max(1, Math.ceil(total / 2));
-      const secondDays = Math.max(1, total - firstDays);
-      syncMultiCityState(
-        [
-          { destination: parts[0], days: firstDays },
-          { destination: parts[1], days: secondDays },
-        ],
-        formData.startDate
+      const total = totalSelectedDays || 6;
+      const even = splitEvenly(
+        parts.map((city) => ({ destination: city, days: 1 })),
+        total
       );
+      syncMultiCityState(even, formData.startDate, Boolean(totalSelectedDays));
     } else {
       setFormData((prev) => ({
         ...prev,
@@ -253,6 +315,57 @@ export const TripForm: React.FC<TripFormProps> = ({
         legs: undefined,
       }));
     }
+  };
+
+  const handleBookingImported = (result: BookingImportResult) => {
+    setErrors({});
+    setImportedBadges(
+      result.detectedItems && result.detectedItems.length > 0
+        ? result.detectedItems
+        : [result.destination]
+    );
+
+    setFormData((prev) => {
+      const nextStart = result.startDate || prev.startDate;
+      const nextEnd = result.endDate || prev.endDate;
+      const hasMultiLegs = Boolean(result.legs && result.legs.length >= 2);
+      const nextLegs = hasMultiLegs
+        ? computeLegsWithDates(result.legs!, nextStart)
+        : undefined;
+      const nextDest =
+        result.destination ||
+        (nextLegs ? nextLegs.map((l) => l.destination).join(' & ') : prev.destination);
+
+      const nextCount = result.travelerCount
+        ? Math.max(1, Math.min(20, result.travelerCount))
+        : prev.travelers.count;
+      const existingAges = prev.travelers.ages
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nextAges =
+        nextCount > existingAges.length
+          ? [...existingAges, ...Array(nextCount - existingAges.length).fill('25')]
+          : existingAges.slice(0, nextCount);
+      const agesJoined = nextAges.join(', ');
+
+      const mergedPrefs = result.notesSummary
+        ? prev.preferences && !prev.preferences.includes(result.notesSummary)
+          ? `${result.notesSummary}\n${prev.preferences}`
+          : result.notesSummary
+        : prev.preferences;
+
+      return {
+        ...prev,
+        destination: nextDest,
+        legs: nextLegs,
+        startDate: nextStart,
+        endDate: nextEnd,
+        travelers: { count: nextCount, ages: agesJoined },
+        mode: inferAdventureMode(nextCount, agesJoined),
+        preferences: mergedPrefs,
+      };
+    });
   };
 
   const validateAndSubmit = () => {
@@ -321,7 +434,7 @@ export const TripForm: React.FC<TripFormProps> = ({
   return (
     <div className="max-w-xl mx-auto animate-fade-in-up">
       <div className="bg-white rounded-[2rem] shadow-2xl overflow-hidden relative border border-navy-900/5">
-        {/* Clean Minimal Header (No redundant pill) */}
+        {/* Clean Minimal Header */}
         <div className="bg-navy-900 px-6 pt-7 pb-11 md:px-8 md:pt-8 md:pb-12 relative overflow-hidden text-center">
           <div className="absolute inset-0 pointer-events-none">
             <div className="w-56 h-56 bg-gold-500/10 rounded-full blur-3xl absolute -top-10 left-8" />
@@ -334,7 +447,7 @@ export const TripForm: React.FC<TripFormProps> = ({
 
         {/* Form Body */}
         <div className="relative z-20 -mt-6 px-5 pb-6 md:px-8 md:pb-8 space-y-5">
-          {/* Destination / Multi-City Leg Builder */}
+          {/* Destination / Lightweight Multi-City Builder */}
           <div>
             {!isMultiCity ? (
               <div
@@ -388,17 +501,17 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl shadow-lg border border-navy-900/10 p-3 space-y-2.5">
+              <div className="bg-white rounded-2xl shadow-lg border border-navy-900/10 p-3 space-y-2">
                 {computedLegs.map((leg, idx) => (
                   <div
                     key={idx}
-                    className="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-parchment-100/75 rounded-xl px-3 py-2 border border-navy-900/5"
+                    className="flex items-center gap-2.5 bg-parchment-100/75 rounded-xl px-3 py-2 border border-navy-900/5"
                   >
                     <span className="w-6 h-6 rounded-full bg-navy-900 text-gold-500 text-xs font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
 
-                    <div className="flex-1 min-w-[130px]">
+                    <div className="flex-1 min-w-0">
                       <input
                         type="text"
                         value={leg.destination}
@@ -416,32 +529,41 @@ export const TripForm: React.FC<TripFormProps> = ({
                       )}
                     </div>
 
-                    {/* Exact Days Stepper */}
-                    <div className="flex items-center gap-1 bg-white rounded-xl p-1 border border-navy-900/10 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateLegDays(idx, -1)}
-                        aria-label={`Decrease days in stop ${idx + 1}`}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4" />
-                        </svg>
-                      </button>
-                      <span className="min-w-[2.5rem] text-center text-xs font-bold text-navy-900">
-                        {leg.days}d
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateLegDays(idx, 1)}
-                        aria-label={`Increase days in stop ${idx + 1}`}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                        </svg>
-                      </button>
-                    </div>
+                    {/* For 2 cities, days are controlled by the single slider below (zero clutter).
+                        For 3+ cities, show compact locked-total steppers. */}
+                    {computedLegs.length >= 3 && totalSelectedDays >= computedLegs.length ? (
+                      <div className="flex items-center gap-1 bg-white rounded-lg p-0.5 border border-navy-900/10 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleLockedLegStep(idx, -1)}
+                          aria-label={`Decrease days in stop ${idx + 1}`}
+                          className="w-7 h-7 rounded-md flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 12H4" />
+                          </svg>
+                        </button>
+                        <span className="min-w-[2rem] text-center text-xs font-bold text-navy-900">
+                          {leg.days}d
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleLockedLegStep(idx, 1)}
+                          aria-label={`Increase days in stop ${idx + 1}`}
+                          className="w-7 h-7 rounded-md flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                          </svg>
+                        </button>
+                      </div>
+                    ) : (
+                      totalSelectedDays >= 2 && (
+                        <span className="text-xs font-bold text-navy-900 bg-white px-2.5 py-1 rounded-lg border border-navy-900/10 shrink-0">
+                          {leg.days}d
+                        </span>
+                      )
+                    )}
 
                     <button
                       type="button"
@@ -455,11 +577,72 @@ export const TripForm: React.FC<TripFormProps> = ({
                     </button>
                   </div>
                 ))}
+
+                {/* Lightweight Locked-Total Split Slider for 2 Cities */}
+                {computedLegs.length === 2 && totalSelectedDays >= 2 && (
+                  <div className="px-2 pt-2 pb-1">
+                    <div className="flex items-center justify-between text-xs font-semibold text-navy-900 mb-1.5">
+                      <span className="truncate max-w-[45%]">
+                        {computedLegs[0].destination.trim() || 'Stop 1'} · {computedLegs[0].days}d
+                      </span>
+                      <span className="truncate max-w-[45%] text-right">
+                        {computedLegs[1].destination.trim() || 'Stop 2'} · {computedLegs[1].days}d
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={totalSelectedDays - 1}
+                      value={computedLegs[0].days}
+                      onChange={(e) => handleTwoCitySliderChange(Number(e.target.value))}
+                      aria-label="Split days between stops"
+                      className="w-full h-2 rounded-full appearance-none cursor-pointer bg-parchment-200 accent-navy-900"
+                    />
+                  </div>
+                )}
+
+                {/* Helper for 3+ cities or before dates picked */}
+                {computedLegs.length >= 3 && totalSelectedDays >= computedLegs.length && (
+                  <div className="flex items-center justify-between px-2 pt-1">
+                    <span className="text-[11px] font-medium text-navy-700/55">
+                      Locked to {totalSelectedDays} days total
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleEvenSplit}
+                      className="text-[11px] font-semibold text-gold-600 hover:text-navy-900 transition-colors"
+                    >
+                      Even split
+                    </button>
+                  </div>
+                )}
+
+                {totalSelectedDays < 2 && (
+                  <p className="text-[11px] font-medium text-navy-700/50 px-2 pt-0.5">
+                    Pick dates below — days auto-split with a slider.
+                  </p>
+                )}
               </div>
             )}
 
-            {/* Add City + Quick Picks Row */}
+            {/* Action Pills: Import Booking + Add City + Quick Picks */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2.5 pb-0.5">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="shrink-0 px-3 py-1.5 min-h-[34px] rounded-full text-xs font-semibold text-gold-500 bg-navy-900 hover:bg-navy-800 transition-colors inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+                  />
+                </svg>
+                Import booking
+              </button>
+
               <button
                 type="button"
                 onClick={handleAddCityLeg}
@@ -492,6 +675,40 @@ export const TripForm: React.FC<TripFormProps> = ({
               <p className="text-red-500 text-xs font-medium ml-2 mt-1.5">{errors.destination}</p>
             )}
           </div>
+
+          {/* Imported Booking Confirmation Strip */}
+          {importedBadges.length > 0 && (
+            <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl px-3.5 py-2.5 animate-fade-in">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-800 inline-flex items-center gap-1.5">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
+                  </svg>
+                  Pre-filled from booking
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setImportedBadges([])}
+                  aria-label="Dismiss import notice"
+                  className="text-emerald-700/60 hover:text-emerald-900 p-0.5"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {importedBadges.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="text-[11px] font-medium text-emerald-900 bg-white/90 border border-emerald-200 px-2.5 py-0.5 rounded-full"
+                  >
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Single Date Range Picker */}
           <DateRangePicker
@@ -656,6 +873,13 @@ export const TripForm: React.FC<TripFormProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Booking Import Modal */}
+      <BookingImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImported={handleBookingImported}
+      />
     </div>
   );
 };

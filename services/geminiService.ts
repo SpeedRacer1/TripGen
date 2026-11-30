@@ -10,6 +10,8 @@ import {
   ExternalResource,
   ActivityDetail,
   ActivityPeriod,
+  BookingImportAttachment,
+  BookingImportResult,
 } from "../types";
 
 const STREAM_ENDPOINT =
@@ -45,6 +47,11 @@ interface SwapActivityResponse {
   alternatives: ActivityDetail[];
 }
 
+export interface ParseBookingImportPayload {
+  attachments?: BookingImportAttachment[];
+  rawText?: string;
+}
+
 const generateItineraryCallable = httpsCallable<
   GenerateItineraryPayload,
   GeneratedResponse
@@ -54,6 +61,11 @@ const swapActivityCallable = httpsCallable<
   SwapActivityPayload,
   SwapActivityResponse
 >(functions, "swapActivity");
+
+const parseBookingImportCallable = httpsCallable<
+  ParseBookingImportPayload,
+  BookingImportResult
+>(functions, "parseBookingImport");
 
 export const generateItinerary = async (
   formData: TripFormData,
@@ -99,6 +111,53 @@ export const swapActivity = async (
       err?.message && typeof err.message === "string"
         ? err.message
         : "Failed to find nearby alternatives. Please try again.";
+    throw new Error(message);
+  }
+};
+
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+
+export const fileToImportAttachment = (
+  file: File
+): Promise<BookingImportAttachment> => {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      reject(new Error(`"${file.name}" is larger than 4 MB. Please use a smaller file.`));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = dataUrl.indexOf(",");
+      if (commaIdx === -1) {
+        reject(new Error(`Could not read "${file.name}".`));
+        return;
+      }
+      resolve({
+        name: file.name,
+        mimeType: file.type || "application/pdf",
+        base64Data: dataUrl.slice(commaIdx + 1),
+      });
+    };
+    reader.onerror = () => reject(new Error(`Failed to read "${file.name}".`));
+    reader.readAsDataURL(file);
+  });
+};
+
+export const parseBookingImport = async (
+  payload: ParseBookingImportPayload
+): Promise<BookingImportResult> => {
+  try {
+    const result = await parseBookingImportCallable(payload);
+    if (!result.data) {
+      throw new Error("Could not extract trip details from booking.");
+    }
+    return result.data;
+  } catch (err: any) {
+    const message =
+      err?.message && typeof err.message === "string"
+        ? err.message
+        : "Failed to read booking confirmation. Please try again.";
     throw new Error(message);
   }
 };

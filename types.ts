@@ -23,6 +23,22 @@ export interface TripLeg {
   endDate?: string;
 }
 
+export interface BookingImportAttachment {
+  name: string;
+  mimeType: string;
+  base64Data: string;
+}
+
+export interface BookingImportResult {
+  destination: string;
+  legs?: TripLeg[];
+  startDate?: string;
+  endDate?: string;
+  travelerCount?: number;
+  notesSummary?: string;
+  detectedItems?: string[];
+}
+
 export interface TravelerInfo {
   count: number;
   ages: string;
