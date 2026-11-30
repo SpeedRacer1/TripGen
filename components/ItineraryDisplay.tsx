@@ -1140,47 +1140,98 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             {/* LEFT COLUMN: Focused Day Stops OR All-Days Scannable Overview */}
             <div className="lg:col-span-7 space-y-4 min-w-0">
               {selectedDayIndex === null ? (
-                /* ALL DAYS OVERVIEW */
-                <div className="space-y-6">
+                /* ALL DAYS OVERVIEW — 3-Photo Strip Rows (Option 3) */
+                <div className="space-y-7">
                   {groupedDays.map((group, gIdx) => (
                     <div key={`${group.city || 'trip'}-${gIdx}`} className="space-y-3">
                       {group.city && (
-                        <div className="flex items-center gap-3">
-                          <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-bold uppercase tracking-wider">
-                            Leg {gIdx + 1} · {group.city}
-                          </span>
+                        <div className="flex items-baseline justify-between px-1">
+                          <h2 className="font-serif text-xl font-bold text-navy-900">
+                            {group.city}
+                          </h2>
                           <span className="text-xs text-gray-500 font-semibold">
                             {group.items.length} {group.items.length === 1 ? 'day' : 'days'}
                           </span>
-                          <div className="h-px bg-parchment-200 flex-1" />
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-3">
                         {group.items.map(({ day, idx }) => {
                           const color = getDayColor(idx);
                           const stops = flattenDayStops(day);
-                          const stopPreview = stops.map((s) => s.activity.title).join(' → ');
+                          const photoStops = stops.slice(0, 3);
                           return (
                             <button
                               key={`${day.day}-${idx}`}
                               type="button"
                               onClick={() => handleSelectDay(idx)}
-                              className="bg-white border border-parchment-200 rounded-2xl p-4 text-left hover:border-gold-500 hover:shadow-md transition-all"
-                              style={{ borderLeft: `4px solid ${color}` }}
+                              className="w-full bg-white rounded-3xl border border-parchment-200 hover:border-gold-500 hover:shadow-md p-4 text-left transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
                             >
-                              <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                                <span className="font-bold text-navy-900">{day.day}</span>
-                                <span className="text-gray-500">{formatReadableDate(day.date)}</span>
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: color }}
+                                  />
+                                  <span className="font-bold text-sm text-navy-900">
+                                    {day.day}
+                                  </span>
+                                  <span className="text-xs text-gray-500">
+                                    {formatReadableDate(day.date)}
+                                  </span>
+                                </div>
+
+                                {stops.length > 0 ? (
+                                  <div className="space-y-0.5 text-xs text-gray-600">
+                                    {stops.slice(0, 3).map((s, sIdx) => (
+                                      <div key={`${s.activity.title}-${sIdx}`} className="truncate">
+                                        <span className="text-gray-400 font-semibold mr-1.5">
+                                          {s.stopNumber}.
+                                        </span>
+                                        <span
+                                          className={
+                                            sIdx === 0
+                                              ? 'font-bold text-navy-900 group-hover:text-gold-600 transition-colors'
+                                              : ''
+                                          }
+                                        >
+                                          {s.activity.title}
+                                        </span>
+                                      </div>
+                                    ))}
+                                    {stops.length > 3 && (
+                                      <div className="text-[11px] text-gray-400 pl-4">
+                                        +{stops.length - 3} more{' '}
+                                        {stops.length - 3 === 1 ? 'stop' : 'stops'}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="text-xs text-gray-400 italic">
+                                    Open exploration day
+                                  </div>
+                                )}
                               </div>
-                              {day.mainTransport && (
-                                <div className="text-[11px] font-semibold text-gold-600 truncate mb-1">
-                                  🚆 {day.mainTransport}
+
+                              {/* 3-Photo Mini Strip */}
+                              {photoStops.length > 0 && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {photoStops.map((s, pIdx) => (
+                                    <div
+                                      key={`${s.activity.title}-thumb-${pIdx}`}
+                                      className="w-16 h-16 rounded-xl overflow-hidden bg-navy-900 shadow-sm shrink-0 group-hover:scale-[1.03] transition-transform"
+                                    >
+                                      <PlacePhoto
+                                        photoUrl={s.activity.photoUrl}
+                                        alt={s.activity.title}
+                                        className="w-full h-full object-cover"
+                                        fallbackClassName="w-full h-full"
+                                        compact
+                                      />
+                                    </div>
+                                  ))}
                                 </div>
                               )}
-                              <div className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
-                                {stopPreview || 'Open exploration day'}
-                              </div>
                             </button>
                           );
                         })}
