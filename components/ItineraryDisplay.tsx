@@ -246,16 +246,24 @@ const ActionButton: React.FC<{
   label: string;
   onClick: () => void;
   active?: boolean;
-}> = ({ icon, label, onClick, active }) => (
+  disabled?: boolean;
+  title?: string;
+}> = ({ icon, label, onClick, active, disabled, title }) => (
   <button
     type="button"
     onClick={onClick}
-    className="flex flex-col items-center gap-1.5 group min-w-[54px]"
+    disabled={disabled}
+    title={title}
+    className={`flex flex-col items-center gap-1.5 group min-w-[54px] ${
+      disabled ? 'opacity-40 cursor-not-allowed' : ''
+    }`}
   >
     <div
       className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 border ${
         active
           ? 'bg-gold-500 text-navy-900 border-gold-500 ring-4 ring-parchment-200 shadow-md'
+          : disabled
+          ? 'bg-white text-navy-900 border-parchment-200 shadow-sm'
           : 'bg-white text-navy-900 border-parchment-200 shadow-sm group-hover:bg-navy-900 group-hover:text-gold-500 group-hover:border-navy-900'
       }`}
     >
@@ -263,7 +271,7 @@ const ActionButton: React.FC<{
     </div>
     <span
       className={`text-[10px] font-bold uppercase tracking-widest transition-colors ${
-        active ? 'text-navy-900' : 'text-gray-400 group-hover:text-navy-900'
+        active ? 'text-navy-900' : disabled ? 'text-gray-400' : 'text-gray-400 group-hover:text-navy-900'
       }`}
     >
       {label}
@@ -337,6 +345,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
       setSelectedDayIndex(0);
     }
   }, [selectedDayIndex, schedule.length]);
+
+  // Close Share / Refine modals on Escape key
+  useEffect(() => {
+    if (!showShareModal && !showRefineModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowShareModal(false);
+        setShowRefineModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showShareModal, showRefineModal]);
 
   const dayCityMap = useMemo(
     () => getDayCityMap(schedule, formData.legs),
@@ -925,6 +946,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               {/* Restored Original Circular SVG Icon ActionButtons */}
               <div className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
                 <ActionButton
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Refine itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -934,6 +957,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   onClick={() => setShowRefineModal(true)}
                 />
                 <ActionButton
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Share itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
@@ -947,6 +972,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 />
                 <ActionButton
                   active={isSaved}
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes charting' : isSaved ? 'Saved' : 'Save itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
@@ -956,6 +983,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   onClick={onSave}
                 />
                 <ActionButton
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Export to Excel'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -2022,7 +2051,15 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
       {/* Share & Refine Modals */}
       {(showShareModal || showRefineModal) && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-navy-900/60 backdrop-blur-sm animate-fade-in-up">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowShareModal(false);
+              setShowRefineModal(false);
+            }
+          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-navy-900/60 backdrop-blur-sm animate-fade-in-up"
+        >
           <div className="bg-white p-8 rounded-[2rem] shadow-2xl max-w-md w-full relative">
             {showShareModal ? (
               <>
