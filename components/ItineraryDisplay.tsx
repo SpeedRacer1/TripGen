@@ -3,9 +3,11 @@ import {
   GeneratedResponse,
   TripOption,
   TripFormData,
+  TripLeg,
   ActivityDetail,
   ActivityPeriod,
   DaySchedule,
+  Accommodation,
 } from '../types';
 import { swapActivity } from '../services/geminiService';
 import L from 'leaflet';
@@ -76,6 +78,105 @@ function formatRatingCount(count?: number): string {
   return `(${count})`;
 }
 
+function parseIsoDateLocal(dateStr?: string): Date | null {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const match = dateStr.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+  return new Date(year, month - 1, day);
+}
+
+function formatShortDate(dateStr?: string): string {
+  const parsed = parseIsoDateLocal(dateStr);
+  if (parsed) {
+    return `${parsed.getMonth() + 1}/${parsed.getDate()}`;
+  }
+  return dateStr?.trim() || '';
+}
+
+function formatReadableDate(dateStr?: string): string {
+  const parsed = parseIsoDateLocal(dateStr);
+  if (parsed) {
+    return parsed.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+  return dateStr?.trim() || '';
+}
+
+function formatDateRange(start?: string, end?: string): string {
+  const s = parseIsoDateLocal(start);
+  const e = parseIsoDateLocal(end);
+  if (s && e) {
+    const startFmt = s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const endFmt = e.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `${startFmt} – ${endFmt}`;
+  }
+  return '';
+}
+
+function getDayCityMap(schedule: DaySchedule[], legs?: TripLeg[]): (string | null)[] {
+  if (!legs || legs.length < 2) {
+    return schedule.map(() => null);
+  }
+  const expanded: string[] = [];
+  legs.forEach((leg) => {
+    const count = Math.max(1, Math.round(leg.days || 1));
+    for (let i = 0; i < count; i++) {
+      expanded.push(leg.destination);
+    }
+  });
+  const fallbackCity = legs[legs.length - 1]?.destination || null;
+  return schedule.map((_, idx) => expanded[idx] || fallbackCity);
+}
+
+interface FlattenedStop {
+  period: ActivityPeriod;
+  periodLabel: string;
+  activityIndex: number;
+  activity: ActivityDetail;
+  stopNumber: number;
+}
+
+function flattenDayStops(day: DaySchedule): FlattenedStop[] {
+  const periods: Array<{ key: ActivityPeriod; label: string; items: ActivityDetail[] }> = [
+    { key: 'morning', label: 'Morning', items: day.morning || [] },
+    { key: 'afternoon', label: 'Afternoon', items: day.afternoon || [] },
+    { key: 'evening', label: 'Evening', items: day.evening || [] },
+  ];
+  const stops: FlattenedStop[] = [];
+  let counter = 1;
+  periods.forEach(({ key, label, items }) => {
+    items.forEach((activity, activityIndex) => {
+      stops.push({
+        period: key,
+        periodLabel: label,
+        activityIndex,
+        activity,
+        stopNumber: counter++,
+      });
+    });
+  });
+  return stops;
+}
+
+function summarizeWeatherSnippet(text?: string): string {
+  if (!text) return 'Seasonal conditions';
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  const firstSentence = cleaned.split(/[.!?]/)[0]?.trim() || cleaned;
+  return firstSentence.length > 34 ? `${firstSentence.slice(0, 33).trim()}…` : firstSentence;
+}
+
+function summarizeStaysSnippet(accommodations?: Accommodation[]): string {
+  if (!accommodations || accommodations.length === 0) return 'Curated options';
+  return `${accommodations.length} curated ${accommodations.length === 1 ? 'tier' : 'tiers'}`;
+}
+
 // Graceful Place Photo with automatic fallback
 const PlacePhoto: React.FC<{
   photoUrl?: string;
@@ -132,236 +233,30 @@ interface SwapTarget {
   activity: ActivityDetail;
 }
 
-// Collapsible Day Card Component
-const DayCard: React.FC<{
-  day: DaySchedule;
+interface HighlightActivity {
+  activity: ActivityDetail;
   dayIndex: number;
-  dayColor: string;
-  destination: string;
-  isOpen: boolean;
-  isSyncedOnMap: boolean;
-  isStreaming: boolean;
-  onToggleOpen: () => void;
-  onFocusOnMap: () => void;
-  onTogglePin?: (period: ActivityPeriod, activityIndex: number) => void;
-  onOpenSwap?: (period: ActivityPeriod, activityIndex: number, activity: ActivityDetail) => void;
-}> = ({
-  day,
-  dayColor,
-  destination,
-  isOpen,
-  isSyncedOnMap,
-  isStreaming,
-  onToggleOpen,
-  onFocusOnMap,
-  onTogglePin,
-  onOpenSwap,
-}) => {
-  const periods: Array<{ key: ActivityPeriod; label: string; items: ActivityDetail[] }> = [
-    { key: 'morning', label: 'Morning', items: day.morning || [] },
-    { key: 'afternoon', label: 'Afternoon', items: day.afternoon || [] },
-    { key: 'evening', label: 'Evening', items: day.evening || [] },
-  ];
+  dayLabel: string;
+  city: string | null;
+}
 
-  return (
+// Action Button Component (Restored Original TripGen Circular SVG Icon Style)
+const ActionButton: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+}> = ({ icon, label, onClick, active }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex flex-col items-center gap-1.5 group min-w-[54px]"
+  >
     <div
-      className={`bg-white rounded-[2rem] shadow-lg overflow-hidden border transition-all ${
-        isSyncedOnMap ? 'border-gold-500/70 ring-2 ring-gold-500/20' : 'border-gray-100'
-      } hover:shadow-xl`}
-    >
-      <div
-        className="bg-navy-900 p-5 md:p-6 flex items-center justify-between cursor-pointer group"
-        onClick={onToggleOpen}
-      >
-        <div className="flex items-center flex-wrap gap-2">
-          <span
-            className="w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white/30"
-            style={{ backgroundColor: dayColor }}
-          />
-          <span className="text-gold-500 font-bold text-xl md:text-2xl font-serif">{day.day}</span>
-          <span className="text-white/60 text-xs md:text-sm uppercase tracking-widest">{day.date}</span>
-          {day.mainTransport && (
-            <span className="ml-1 text-[10px] font-bold bg-white/10 text-white px-3 py-1 rounded-full hidden sm:inline-block">
-              {day.mainTransport}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onFocusOnMap();
-            }}
-            className="px-3 py-1.5 min-h-[36px] rounded-full text-[10px] font-bold uppercase tracking-widest bg-white/10 text-white/80 hover:bg-gold-500 hover:text-navy-900 transition-colors hidden sm:inline-flex items-center gap-1.5"
-            title="Show this day on the chart"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            Chart
-          </button>
-          <div className={`transform transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}>
-            <svg className="w-6 h-6 text-gold-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      {/* Collapsible Content */}
-      <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isOpen ? 'max-h-[4000px] opacity-100' : 'max-h-0 opacity-0'}`}>
-        <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-gray-100 p-4 md:p-6">
-          {periods.map(({ key, label, items }) => (
-            <div key={key} className="p-3 md:p-5">
-              <h4 className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-4">{label}</h4>
-              {items.length > 0 ? (
-                items.map((act, i) => {
-                  const mapsUrl = getSafeMapsUrl(act, destination);
-                  const hasSeparateWebsite =
-                    isSafeHttpUrl(act.link) && act.link.trim() !== mapsUrl;
-                  return (
-                    <div
-                      key={`${act.title}-${i}`}
-                      className={`mb-5 last:mb-0 rounded-2xl p-3.5 transition-all border ${
-                        act.pinned
-                          ? 'border-gold-500 bg-parchment-100/80 shadow-sm'
-                          : 'border-gray-100 bg-gray-50/40 hover:border-gray-200 hover:bg-white'
-                      }`}
-                    >
-                      {act.photoUrl && isSafeHttpUrl(act.photoUrl) && (
-                        <div className="relative h-32 w-full rounded-xl overflow-hidden mb-3 bg-navy-900">
-                          <PlacePhoto
-                            photoUrl={act.photoUrl}
-                            alt={act.title}
-                            className="w-full h-full object-cover"
-                            fallbackClassName="w-full h-full"
-                            compact
-                          />
-                          {typeof act.rating === 'number' && (
-                            <span className="absolute top-2 right-2 bg-navy-900/85 backdrop-blur-sm text-gold-500 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                              ★ {act.rating.toFixed(1)} {formatRatingCount(act.userRatingCount)}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex items-start justify-between gap-2 mb-1">
-                        <div className="font-bold text-navy-900 leading-snug">
-                          {act.title}
-                        </div>
-                        {act.pinned && (
-                          <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider bg-gold-500/20 text-navy-900 px-2 py-0.5 rounded-full border border-gold-500/40">
-                            Pinned
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 mb-2">
-                        <span>📍 {act.location}</span>
-                        {!act.photoUrl && typeof act.rating === 'number' && (
-                          <span className="text-gold-600 font-bold">
-                            ★ {act.rating.toFixed(1)} {formatRatingCount(act.userRatingCount)}
-                          </span>
-                        )}
-                        {act.verified && (
-                          <span
-                            className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded"
-                            title="Verified via Google Places"
-                          >
-                            Verified
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="text-sm text-gray-600 leading-relaxed mb-3">{act.description}</p>
-
-                      {/* Links & Surgical Controls */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-                        <div className="flex items-center gap-3">
-                          <a
-                            href={mapsUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-bold text-navy-700 hover:text-gold-600 transition-colors inline-flex items-center gap-1"
-                          >
-                            Maps ↗
-                          </a>
-                          {hasSeparateWebsite && (
-                            <a
-                              href={act.link}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs font-bold text-gray-400 hover:text-navy-900 transition-colors"
-                            >
-                              Info &rarr;
-                            </a>
-                          )}
-                        </div>
-
-                        {!isStreaming && (onTogglePin || onOpenSwap) && (
-                          <div className="flex items-center gap-1.5">
-                            {onTogglePin && (
-                              <button
-                                type="button"
-                                onClick={() => onTogglePin(key, i)}
-                                className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1 border ${
-                                  act.pinned
-                                    ? 'bg-gold-500 text-navy-900 border-gold-500 shadow-sm'
-                                    : 'bg-white text-navy-700 border-gray-200 hover:border-gold-500'
-                                }`}
-                                title={act.pinned ? 'Unpin stop' : 'Pin favorite stop'}
-                              >
-                                <svg className="w-3.5 h-3.5" fill={act.pinned ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                                </svg>
-                                {act.pinned ? 'Pinned' : 'Pin'}
-                              </button>
-                            )}
-                            {onOpenSwap && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenSwap(key, i, act)}
-                                className="min-h-[36px] px-2.5 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-white text-navy-700 border border-gray-200 hover:bg-navy-900 hover:text-gold-500 hover:border-navy-900 transition-all flex items-center gap-1"
-                                title="Swap this stop for nearby alternatives"
-                              >
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
-                                Swap
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="text-sm text-gray-300 italic">Free time</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Action Button Component
-const ActionButton: React.FC<{ icon: React.ReactNode; label: string; onClick: () => void; active?: boolean }> = ({
-  icon,
-  label,
-  onClick,
-  active,
-}) => (
-  <button type="button" onClick={onClick} className="flex flex-col items-center gap-2 group min-w-[60px]">
-    <div
-      className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-300 shadow-md ${
+      className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 border ${
         active
-          ? 'bg-gold-500 text-navy-900 ring-4 ring-gold-100'
-          : 'bg-white text-navy-900 group-hover:bg-navy-900 group-hover:text-gold-500'
+          ? 'bg-gold-500 text-navy-900 border-gold-500 ring-4 ring-parchment-200 shadow-md'
+          : 'bg-white text-navy-900 border-parchment-200 shadow-sm group-hover:bg-navy-900 group-hover:text-gold-500 group-hover:border-navy-900'
       }`}
     >
       {icon}
@@ -399,11 +294,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [refineText, setRefineText] = useState('');
-  const [activeSection, setActiveSection] = useState('overview');
 
-  // Day-synced map & collapsible day state
-  const [openDays, setOpenDays] = useState<Record<number, boolean>>({ 0: true });
-  const [syncedDayIndex, setSyncedDayIndex] = useState<number | null>(0);
+  // Unified Day Selection (0..N-1 = Focused Day, null = All Days overview + full trip map)
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(0);
+  const [hoveredStopIndex, setHoveredStopIndex] = useState<number | null>(null);
 
   // Surgical Swap Modal state
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null);
@@ -414,6 +308,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const markersByStopRef = useRef<Map<number, { marker: L.Marker; baseZ: number }>>(new Map());
+  const dayPillRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const prevOptionsLengthRef = useRef(data.options.length);
 
   // Auto-switch to Option 2 as soon as it starts streaming in
@@ -428,31 +324,24 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
   // Reset day focus when switching options
   useEffect(() => {
-    setOpenDays({ 0: true });
-    setSyncedDayIndex(0);
+    setSelectedDayIndex(0);
+    setHoveredStopIndex(null);
   }, [selectedOptionIndex]);
 
   const selectedOption: TripOption = data.options[selectedOptionIndex] || data.options[0];
+  const schedule = selectedOption?.schedule || [];
 
+  // Guard selectedDayIndex if schedule shrinks or changes
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollPosition = window.scrollY + 200;
-      const sections = ['overview', 'daily-log', 'visual-log', 'accommodations', 'resources', 'map'];
-      for (const section of sections) {
-        const element = document.getElementById(section);
-        if (
-          element &&
-          element.offsetTop <= scrollPosition &&
-          element.offsetTop + element.offsetHeight > scrollPosition
-        ) {
-          setActiveSection(section);
-          break;
-        }
-      }
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+    if (selectedDayIndex !== null && schedule.length > 0 && selectedDayIndex >= schedule.length) {
+      setSelectedDayIndex(0);
+    }
+  }, [selectedDayIndex, schedule.length]);
+
+  const dayCityMap = useMemo(
+    () => getDayCityMap(schedule, formData.legs),
+    [schedule, formData.legs]
+  );
 
   // Generate Link when modal opens
   useEffect(() => {
@@ -473,16 +362,21 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     }
   }, [toastMessage]);
 
-  // Day-synced Leaflet Map with color-coded pins and route polylines
+  // Day-synced Leaflet Map with clean white-cased route lines and grounded drop-shadow pins
   useEffect(() => {
     if (isStreaming) return;
     if (mapInstanceRef.current) {
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
     }
+    markersByStopRef.current.clear();
+
     if (!mapContainerRef.current || !selectedOption) return;
 
-    const map = L.map(mapContainerRef.current).setView([0, 0], 2);
+    const map = L.map(mapContainerRef.current, {
+      zoomControl: true,
+      scrollWheelZoom: false,
+    }).setView([0, 0], 2);
     mapInstanceRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -492,13 +386,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     const allMarkers: L.Layer[] = [];
     const focusedMarkers: L.Layer[] = [];
 
-    selectedOption.schedule.forEach((day, dayIdx) => {
+    schedule.forEach((day, dayIdx) => {
       const color = getDayColor(dayIdx);
-      const isFocused = syncedDayIndex === null || syncedDayIndex === dayIdx;
-      const dayActivities = [...(day.morning || []), ...(day.afternoon || []), ...(day.evening || [])];
+      const isAllMode = selectedDayIndex === null;
+      const isFocused = isAllMode || selectedDayIndex === dayIdx;
+      const stops = flattenDayStops(day);
       const routeLatLngs: [number, number][] = [];
 
-      dayActivities.forEach((act, stopIdx) => {
+      stops.forEach(({ activity: act, stopNumber }, stopIdx) => {
         if (
           !act.coordinates ||
           typeof act.coordinates.lat !== 'number' ||
@@ -512,27 +407,28 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         const latLng: [number, number] = [act.coordinates.lat, act.coordinates.lng];
         routeLatLngs.push(latLng);
 
-        const size = isFocused ? 28 : 20;
-        const opacity = isFocused ? 1 : 0.4;
+        const size = isFocused ? 28 : 18;
+        const opacity = isFocused ? 1 : 0.32;
+        const baseZ = isFocused ? 500 + stopIdx : stopIdx;
 
         const icon = L.divIcon({
           className: 'tripgen-day-pin',
-          html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#ffffff;border:2px solid #0a192f;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${isFocused ? 11 : 9}px;box-shadow:0 2px 6px rgba(10,25,47,0.45);opacity:${opacity};">${stopIdx + 1}</div>`,
+          html: `<div data-pin-inner="true" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#ffffff;border:2.5px solid #ffffff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${isFocused ? 11 : 9}px;box-shadow:0 2px 7px rgba(10,25,47,0.32);opacity:${opacity};transition:transform 160ms cubic-bezier(0.22,1,0.36,1);">${stopNumber}</div>`,
           iconSize: [size, size],
           iconAnchor: [size / 2, size / 2],
         });
 
         const marker = L.marker(latLng, {
           icon,
-          zIndexOffset: isFocused ? 500 + stopIdx : stopIdx,
+          zIndexOffset: baseZ,
         }).addTo(map);
 
         // Safe DOM popup (no innerHTML with untrusted content)
         const popupWrap = document.createElement('div');
-        popupWrap.style.minWidth = '160px';
+        popupWrap.style.minWidth = '170px';
 
         const badge = document.createElement('div');
-        badge.textContent = `${day.day} • Stop ${stopIdx + 1}`;
+        badge.textContent = `${day.day} • Stop ${stopNumber}`;
         badge.style.fontSize = '10px';
         badge.style.fontWeight = '700';
         badge.style.textTransform = 'uppercase';
@@ -580,6 +476,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         popupWrap.appendChild(linkEl);
 
         marker.bindPopup(popupWrap);
+
+        // Bi-directional hover sync for the focused day
+        if (!isAllMode && selectedDayIndex === dayIdx) {
+          markersByStopRef.current.set(stopIdx, { marker, baseZ });
+          marker.on('mouseover', () => setHoveredStopIndex(stopIdx));
+          marker.on('mouseout', () => setHoveredStopIndex((prev) => (prev === stopIdx ? null : prev)));
+        }
+
         allMarkers.push(marker);
         if (isFocused) {
           focusedMarkers.push(marker);
@@ -587,46 +491,99 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
       });
 
       if (routeLatLngs.length >= 2) {
-        L.polyline(routeLatLngs, {
-          color,
-          weight: isFocused ? 4 : 2,
-          opacity: isFocused ? 0.9 : 0.25,
-          dashArray: isFocused ? undefined : '6, 8',
-          lineJoin: 'round',
-        }).addTo(map);
+        if (isFocused && !isAllMode) {
+          // Clean white-cased solid route line (Apple Maps / Airbnb style)
+          L.polyline(routeLatLngs, {
+            color: '#ffffff',
+            weight: 6,
+            opacity: 0.9,
+            lineJoin: 'round',
+            lineCap: 'round',
+          }).addTo(map);
+          L.polyline(routeLatLngs, {
+            color,
+            weight: 3,
+            opacity: 0.88,
+            lineJoin: 'round',
+            lineCap: 'round',
+          }).addTo(map);
+        } else {
+          L.polyline(routeLatLngs, {
+            color,
+            weight: isAllMode ? 2.5 : 2,
+            opacity: isAllMode ? 0.55 : 0.2,
+            dashArray: '5, 7',
+            lineJoin: 'round',
+          }).addTo(map);
+        }
       }
     });
 
     const targetMarkers =
-      syncedDayIndex !== null && focusedMarkers.length > 0 ? focusedMarkers : allMarkers;
+      selectedDayIndex !== null && focusedMarkers.length > 0 ? focusedMarkers : allMarkers;
 
     if (targetMarkers.length > 0) {
       const group = L.featureGroup(targetMarkers);
-      map.fitBounds(group.getBounds(), { padding: [45, 45], maxZoom: 15 });
+      map.fitBounds(group.getBounds(), { padding: [42, 42], maxZoom: 15 });
     }
 
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 60);
+
     return () => {
+      window.clearTimeout(resizeTimer);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
+      markersByStopRef.current.clear();
     };
-  }, [selectedOptionIndex, data, isStreaming, syncedDayIndex, formData.destination]);
+  }, [selectedOptionIndex, data, isStreaming, selectedDayIndex, formData.destination, schedule]);
 
-  const handleToggleDay = (dayIdx: number) => {
-    setOpenDays((prev) => {
-      const nextOpen = !prev[dayIdx];
-      if (nextOpen) {
-        setSyncedDayIndex(dayIdx);
+  // Lightweight hover emphasis on Leaflet pins without remounting the map
+  useEffect(() => {
+    markersByStopRef.current.forEach(({ marker, baseZ }, stopIdx) => {
+      const isHovered = hoveredStopIndex === stopIdx;
+      marker.setZIndexOffset(isHovered ? 1200 : baseZ);
+      const el = marker.getElement();
+      const inner = el?.querySelector('[data-pin-inner="true"]') as HTMLElement | null;
+      if (inner) {
+        inner.style.transform = isHovered ? 'scale(1.12)' : 'scale(1)';
       }
-      return { ...prev, [dayIdx]: nextOpen };
     });
+  }, [hoveredStopIndex]);
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      const offset = 96;
+      const elementPosition = el.getBoundingClientRect().top;
+      const offsetPosition = elementPosition + window.pageYOffset - offset;
+      window.scrollTo({ top: offsetPosition, behavior: 'smooth' });
+    }
   };
 
-  const handleFocusDayOnMap = (dayIdx: number) => {
-    setOpenDays((prev) => ({ ...prev, [dayIdx]: true }));
-    setSyncedDayIndex(dayIdx);
-    scrollToSection('map');
+  const handleSelectDay = (dayIdx: number | null, scrollToCourse = false) => {
+    setSelectedDayIndex(dayIdx);
+    setHoveredStopIndex(null);
+    if (dayIdx !== null) {
+      const pill = dayPillRefs.current[dayIdx];
+      pill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+    if (scrollToCourse) {
+      scrollToSection('daily-log');
+    }
+  };
+
+  const handleStepDay = (delta: number) => {
+    if (schedule.length === 0) return;
+    if (selectedDayIndex === null) {
+      handleSelectDay(0);
+      return;
+    }
+    const next = Math.max(0, Math.min(schedule.length - 1, selectedDayIndex + delta));
+    handleSelectDay(next);
   };
 
   const fetchSwapAlternatives = async (target: SwapTarget, noteOverride?: string) => {
@@ -642,7 +599,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
       ].map((a) => ({ title: a.title, location: a.location, pinned: a.pinned }));
 
       const otherTripTitles: string[] = [];
-      selectedOption.schedule.forEach((d) => {
+      schedule.forEach((d) => {
         [...(d.morning || []), ...(d.afternoon || []), ...(d.evening || [])].forEach((a) => {
           if (a.title) otherTripTitles.push(a.title);
         });
@@ -757,45 +714,65 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     window.location.href = `fb-messenger://share/?link=${encodeURIComponent(generatedLink)}`;
   };
 
-  const scrollToSection = (id: string) => {
-    setActiveSection(id);
-    const el = document.getElementById(id);
-    if (el) {
-      const offset = 120;
-      const elementPosition = el.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - offset;
-      window.scrollTo({ top: offsetPosition, behavior: 'smooth' });
-    }
-  };
-
-  const navItems = [
-    { id: 'overview', label: 'Briefing' },
-    { id: 'daily-log', label: 'Course' },
-    { id: 'visual-log', label: 'Sights' },
-    { id: 'accommodations', label: 'Berths' },
-    { id: 'resources', label: 'Intel' },
-    { id: 'map', label: 'Chart' },
-  ];
-
-  const uniqueActivities = useMemo(() => {
-    const allActivities: ActivityDetail[] = [];
-    selectedOption.schedule.forEach((day) => {
-      allActivities.push(...(day.morning || []), ...(day.afternoon || []), ...(day.evening || []));
+  // Unique Visual Highlights carrying dayIndex so clicking jumps straight to that day
+  const uniqueHighlights = useMemo<HighlightActivity[]>(() => {
+    const collected: HighlightActivity[] = [];
+    schedule.forEach((day, dayIdx) => {
+      const city = dayCityMap[dayIdx] || null;
+      const items = [...(day.morning || []), ...(day.afternoon || []), ...(day.evening || [])];
+      items.forEach((activity) => {
+        collected.push({
+          activity,
+          dayIndex: dayIdx,
+          dayLabel: day.day,
+          city,
+        });
+      });
     });
     const seen = new Set<string>();
-    const deduped = allActivities.filter((act) => {
-      const key = `${act.title}|${act.location}`;
+    const deduped = collected.filter(({ activity }) => {
+      const key = `${activity.title}|${activity.location}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    // Prioritize activities with real photos first in Visual Highlights
-    deduped.sort((a, b) => Number(Boolean(b.photoUrl)) - Number(Boolean(a.photoUrl)));
+    // Prioritize activities with real photos first
+    deduped.sort((a, b) => Number(Boolean(b.activity.photoUrl)) - Number(Boolean(a.activity.photoUrl)));
     return deduped.slice(0, 10);
-  }, [selectedOption]);
+  }, [schedule, dayCityMap]);
+
+  const activeDay = selectedDayIndex !== null ? schedule[selectedDayIndex] : null;
+  const activeDayStops = useMemo(
+    () => (activeDay ? flattenDayStops(activeDay) : []),
+    [activeDay]
+  );
+  const activeDayColor = selectedDayIndex !== null ? getDayColor(selectedDayIndex) : '#d4af37';
+  const activeDayCity = selectedDayIndex !== null ? dayCityMap[selectedDayIndex] : null;
+  const dateRangeLabel = formatDateRange(formData.startDate, formData.endDate);
+  const budgetSymbol =
+    formData.budget === 'Budget' ? '$' : formData.budget === 'Luxury' ? '$$$' : '$$';
+
+  // Grouped days for the "All Days" overview mode
+  const groupedDays = useMemo(() => {
+    const hasMultiCity = formData.legs && formData.legs.length >= 2;
+    if (!hasMultiCity) {
+      return [{ city: null as string | null, items: schedule.map((day, idx) => ({ day, idx })) }];
+    }
+    const groups: Array<{ city: string | null; items: Array<{ day: DaySchedule; idx: number }> }> = [];
+    schedule.forEach((day, idx) => {
+      const city = dayCityMap[idx];
+      const last = groups[groups.length - 1];
+      if (last && last.city === city) {
+        last.items.push({ day, idx });
+      } else {
+        groups.push({ city, items: [{ day, idx }] });
+      }
+    });
+    return groups;
+  }, [schedule, dayCityMap, formData.legs]);
 
   return (
-    <div className="w-full max-w-6xl mx-auto pb-32 relative">
+    <div className="w-full max-w-7xl mx-auto pb-28 px-1 sm:px-2 relative">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-24 left-1/2 transform -translate-x-1/2 bg-navy-900 text-white px-6 py-3 rounded-full shadow-2xl z-[70] animate-fade-in-up border border-gold-500/50 flex items-center gap-2">
@@ -806,389 +783,1069 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         </div>
       )}
 
-      {/* Header Row: Back Button + Options */}
-      <div className="relative flex items-center justify-center mb-8 px-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="absolute left-0 text-navy-700 hover:text-gold-600 p-2 rounded-full hover:bg-white/50 transition-all z-20"
-          title="Back to Planner"
-        >
-          <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
-          </svg>
-        </button>
-
-        {/* Option Pills */}
-        <div className="flex gap-2 md:gap-3 overflow-x-auto no-scrollbar py-2 max-w-[75%] md:max-w-none justify-start md:justify-center px-2 items-center">
-          {data.options.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setSelectedOptionIndex(idx)}
-              className={`whitespace-nowrap px-4 md:px-6 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all duration-300 transform hover:scale-105
-                ${
-                  selectedOptionIndex === idx
-                    ? 'bg-navy-900 text-gold-500 shadow-lg ring-2 ring-offset-2 ring-navy-900'
-                    : 'bg-white text-navy-600 hover:bg-gray-50 shadow-sm'
-                }`}
-            >
-              Option {idx + 1}
-            </button>
-          ))}
-
-          {/* Lazy Option 2 Button */}
-          {data.options.length === 1 && onGenerateOption2 && (
-            <button
-              type="button"
-              onClick={onGenerateOption2}
-              disabled={isStreaming || isGeneratingOption2}
-              className="whitespace-nowrap px-4 md:px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all duration-300 border-2 border-dashed border-gold-500 text-navy-900 bg-parchment-100 hover:bg-gold-500 hover:text-navy-900 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-            >
-              {isGeneratingOption2 ? (
-                <>
-                  <span className="inline-block w-3 h-3 rounded-full border-2 border-navy-900 border-t-transparent animate-spin" />
-                  Charting Option 2...
-                </>
-              ) : (
-                '+ Option 2'
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Progressive Streaming Status Banner */}
       {isStreaming && (
-        <div className="flex justify-center mb-6 animate-fade-in">
+        <div className="flex justify-center mb-5 animate-fade-in">
           <div className="inline-flex items-center gap-2.5 bg-navy-900/95 text-gold-500 px-5 py-2 rounded-full shadow-lg border border-gold-500/30 text-[11px] font-bold uppercase tracking-widest">
             <span className="inline-block w-3 h-3 rounded-full border-2 border-gold-500 border-t-transparent animate-spin" />
             <span>
-              {selectedOption.schedule.length === 0
+              {schedule.length === 0
                 ? 'Charting Day 1...'
-                : `Charting remaining days (${selectedOption.schedule.length} ready)...`}
+                : `Charting remaining days (${schedule.length} ready)...`}
             </span>
           </div>
         </div>
       )}
 
-      {/* Floating Dock Nav */}
-      <div className="sticky top-20 md:top-6 z-40 flex justify-center mb-10 pointer-events-none transition-[top]">
-        <div className="pointer-events-auto bg-navy-900/90 backdrop-blur-md rounded-full p-1.5 shadow-2xl flex space-x-1 border border-white/10 overflow-x-auto max-w-[95vw] no-scrollbar">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => scrollToSection(item.id)}
-              className={`px-5 py-2.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all duration-300 whitespace-nowrap
-                ${
-                  activeSection === item.id
-                    ? 'bg-gold-500 text-navy-900 shadow-md transform scale-105'
-                    : 'text-gray-400 hover:text-white hover:bg-white/10'
-                }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="space-y-8 animate-fade-in-up">
-        {/* Overview Card */}
-        <div
+        {/* ========================================================= */}
+        {/* 1. EDITORIAL HERO + RESTORED ICON ACTIONS + DOSSIER STRIP */}
+        {/* ========================================================= */}
+        <header
           id="overview"
-          className="bg-white p-8 md:p-10 rounded-[2.5rem] shadow-xl border border-gray-100 text-center relative overflow-hidden group"
+          className="relative bg-white rounded-[2rem] border border-parchment-200 shadow-[0_8px_30px_rgba(10,25,47,0.06)] overflow-hidden"
         >
-          <div className="relative z-10">
-            {/* Trip Parameter Badges */}
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              {formData.legs && formData.legs.length >= 2 ? (
-                formData.legs.map((leg, i) => (
-                  <span
-                    key={`${leg.destination}-${i}`}
-                    className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-semibold"
-                  >
-                    {leg.destination} · {leg.days}d
-                  </span>
-                ))
-              ) : (
-                formData.destination && (
-                  <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-semibold">
-                    {formData.destination}
-                  </span>
-                )
-              )}
-              {formData.pace && (
-                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-xs font-semibold">
-                  {formData.pace}
-                </span>
-              )}
-              {formData.budget && (
-                <span className="px-3 py-1 rounded-full bg-parchment-200 text-navy-800 text-xs font-bold">
-                  {formData.budget === 'Budget' ? '$' : formData.budget === 'Luxury' ? '$$$' : '$$'}
-                </span>
-              )}
-            </div>
-
-            <h2 className="text-3xl md:text-5xl font-serif font-bold text-navy-900 mb-6 tracking-tight leading-tight">
-              {selectedOption.tripTitle}
-            </h2>
-            <p className="text-base md:text-lg text-gray-600 font-sans max-w-3xl mx-auto leading-relaxed">
-              {selectedOption.summary}
-            </p>
-
-            {/* Icon Action Buttons Row */}
-            <div className="mt-8 flex items-center justify-center gap-6 md:gap-10">
-              <ActionButton
-                icon={
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
-                  </svg>
-                }
-                label="Refine"
-                onClick={() => setShowRefineModal(true)}
-              />
-              <ActionButton
-                icon={
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
-                  </svg>
-                }
-                label="Share"
-                onClick={() => {
-                  setShowShareModal(true);
-                  setGeneratedLink('');
-                }}
-              />
-              <ActionButton
-                active={isSaved}
-                icon={
-                  <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path>
-                  </svg>
-                }
-                label={isSaved ? 'Saved' : 'Save'}
-                onClick={onSave}
-              />
-              <ActionButton
-                icon={
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                  </svg>
-                }
-                label="Export"
-                onClick={handleExportExcel}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={onReset}
-              className="mt-8 text-red-400 hover:text-red-600 text-[10px] font-bold uppercase tracking-widest opacity-60 hover:opacity-100 transition-opacity"
-            >
-              Reset Planner
-            </button>
-          </div>
-          <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-gold-500/10 to-transparent rounded-bl-full -mr-16 -mt-16"></div>
-        </div>
-
-        {/* Travel Tips Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white p-8 rounded-[2rem] shadow-lg border border-gray-100 hover:shadow-xl transition-shadow">
-            <div className="w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center text-2xl mb-4">🌤️</div>
-            <h4 className="font-bold text-navy-900 mb-2">Conditions</h4>
-            <p className="text-gray-600 text-sm whitespace-pre-line leading-relaxed">
-              {selectedOption.travelTips.weatherExpectations}
-            </p>
-          </div>
-          <div className="bg-white p-8 rounded-[2rem] shadow-lg border border-gray-100 hover:shadow-xl transition-shadow">
-            <div className="w-12 h-12 bg-gold-100 rounded-2xl flex items-center justify-center text-2xl mb-4">💡</div>
-            <h4 className="font-bold text-navy-900 mb-2">Captain&apos;s Notes</h4>
-            <div className="space-y-2 text-sm text-gray-600">
-              <p>
-                <span className="font-bold text-navy-700">Cost:</span> {selectedOption.travelTips.typicalPricing}
-              </p>
-              <p>
-                <span className="font-bold text-navy-700">Etiquette:</span>{' '}
-                {selectedOption.travelTips.languageAndEtiquette}
-              </p>
-              <p>
-                <span className="font-bold text-navy-700">Food:</span> {selectedOption.travelTips.foodAndDrink}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Daily Log - Collapsible & Map-Synced */}
-        <div id="daily-log" className="space-y-6 scroll-mt-32">
-          {selectedOption.schedule.map((day, idx) => (
-            <DayCard
-              key={`${day.day}-${idx}`}
-              day={day}
-              dayIndex={idx}
-              dayColor={getDayColor(idx)}
-              destination={formData.destination}
-              isOpen={Boolean(openDays[idx])}
-              isSyncedOnMap={syncedDayIndex === idx}
-              isStreaming={isStreaming}
-              onToggleOpen={() => handleToggleDay(idx)}
-              onFocusOnMap={() => handleFocusDayOnMap(idx)}
-              onTogglePin={
-                onTogglePin
-                  ? (period, actIdx) => onTogglePin(selectedOptionIndex, idx, period, actIdx)
-                  : undefined
-              }
-              onOpenSwap={
-                onReplaceActivity
-                  ? (period, actIdx, act) => handleOpenSwapModal(idx, day, period, actIdx, act)
-                  : undefined
-              }
+          {/* Subtle golden compass-arc flourish */}
+          <svg
+            className="absolute -right-12 -top-12 w-72 h-72 text-gold-500/15 pointer-events-none"
+            viewBox="0 0 200 200"
+            fill="none"
+            aria-hidden="true"
+          >
+            <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
+            <circle cx="100" cy="100" r="62" stroke="currentColor" strokeWidth="1" />
+            <path
+              d="M100 10 L108 92 L190 100 L108 108 L100 190 L92 108 L10 100 L92 92 Z"
+              fill="currentColor"
+              opacity="0.35"
             />
-          ))}
-        </div>
+          </svg>
 
-        {/* Visual Highlights */}
-        <div id="visual-log" className="py-6 scroll-mt-32">
-          <h3 className="text-navy-900 font-serif font-bold text-2xl mb-6 ml-4">Visual Highlights</h3>
-          <div className="flex overflow-x-auto snap-x snap-mandatory space-x-6 pb-8 px-4 custom-scrollbar">
-            {uniqueActivities.map((act, i) => (
-              <a
-                key={`${act.title}-${i}`}
-                href={getSafeMapsUrl(act, formData.destination)}
-                target="_blank"
-                rel="noreferrer"
-                className="snap-center shrink-0 w-72 h-80 bg-white shadow-lg rounded-[2rem] overflow-hidden border border-gray-100 relative group"
-              >
-                <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
-                  <PlacePhoto
-                    photoUrl={act.photoUrl}
-                    alt={act.title}
-                    className="w-full h-full object-cover"
-                    fallbackClassName="w-full h-full"
-                  />
-                </div>
-                {typeof act.rating === 'number' && (
-                  <div className="absolute top-4 right-4 bg-navy-900/85 backdrop-blur-sm text-gold-500 text-[11px] font-bold px-2.5 py-1 rounded-full shadow-md">
-                    ★ {act.rating.toFixed(1)}
-                  </div>
-                )}
-                <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-navy-900/95 via-navy-900/60 to-transparent pt-24">
-                  <p className="font-bold text-white text-lg leading-tight">{act.title}</p>
-                  <p className="text-xs text-white/75 uppercase tracking-wider mt-1">{act.location}</p>
-                  {act.photoAttribution && (
-                    <p className="text-[10px] text-white/50 mt-1 truncate">Photo: {act.photoAttribution}</p>
+          <div className="relative z-10 p-5 sm:p-8 pb-6 space-y-6">
+            {/* Top Utility Row: Back + Option Switcher + Reset */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-9 h-9 rounded-full bg-parchment-100 border border-parchment-200 text-navy-900 hover:border-gold-500 flex items-center justify-center transition-colors"
+                  title="Back to Planner"
+                  aria-label="Back to Planner"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                  </svg>
+                </button>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {data.options.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedOptionIndex(idx)}
+                      className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
+                        selectedOptionIndex === idx
+                          ? 'bg-navy-900 text-gold-500 shadow-sm'
+                          : 'bg-parchment-100 text-navy-700 border border-parchment-200 hover:border-navy-900'
+                      }`}
+                    >
+                      Option {idx + 1}
+                    </button>
+                  ))}
+
+                  {data.options.length === 1 && onGenerateOption2 && (
+                    <button
+                      type="button"
+                      onClick={onGenerateOption2}
+                      disabled={isStreaming || isGeneratingOption2}
+                      className="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border border-dashed border-gold-500 text-navy-900 bg-parchment-100 hover:bg-gold-500/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                      {isGeneratingOption2 ? (
+                        <>
+                          <span className="inline-block w-3 h-3 rounded-full border-2 border-navy-900 border-t-transparent animate-spin" />
+                          Charting Option 2...
+                        </>
+                      ) : (
+                        '+ Option 2'
+                      )}
+                    </button>
                   )}
                 </div>
-              </a>
-            ))}
-          </div>
-        </div>
-
-        {/* Accommodations */}
-        <div id="accommodations" className="scroll-mt-32">
-          <h3 className="text-navy-900 font-serif font-bold text-2xl mb-6 ml-4">Recommended Stays</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {selectedOption.accommodations?.map((acc, i) => (
-              <div
-                key={i}
-                className="bg-white p-8 rounded-[2.5rem] shadow-lg border border-gray-100 hover:-translate-y-2 transition-transform duration-300"
-              >
-                <div className="flex justify-between items-start mb-4">
-                  <span
-                    className={`text-[10px] px-3 py-1 rounded-full font-bold uppercase tracking-wide
-                      ${
-                        acc.type === 'Budget'
-                          ? 'bg-green-100 text-green-700'
-                          : acc.type === 'Luxury'
-                            ? 'bg-purple-100 text-purple-700'
-                            : 'bg-blue-100 text-blue-700'
-                      }`}
-                  >
-                    {acc.type}
-                  </span>
-                  <span className="text-xs font-bold text-gold-600">{acc.estimatedCost}</span>
-                </div>
-                <h4 className="font-bold text-xl text-navy-900 mb-2">{acc.name}</h4>
-                <p className="text-sm text-gray-600 mb-6 leading-relaxed">{acc.description}</p>
-                <a
-                  href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(acc.name + ' ' + formData.destination)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block w-full text-center py-3 rounded-xl bg-gray-50 text-navy-900 text-xs font-bold uppercase tracking-widest hover:bg-navy-900 hover:text-white transition-colors"
-                >
-                  Check Availability
-                </a>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Resources & Day-Synced Map */}
-        <div className="grid md:grid-cols-3 gap-8">
-          <div id="resources" className="md:col-span-1 bg-navy-900 text-white p-8 rounded-[2.5rem] shadow-xl">
-            <h3 className="font-serif font-bold text-2xl mb-6 text-gold-500">Intel</h3>
-            <div className="space-y-4">
-              {selectedOption.resources?.map((res, i) => (
-                <a
-                  key={i}
-                  href={res.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block p-4 rounded-2xl bg-white/10 hover:bg-white/20 transition-colors"
-                >
-                  <p className="font-bold text-sm mb-1">{res.title}</p>
-                  <p className="text-[10px] uppercase tracking-widest opacity-60">{res.source}</p>
-                </a>
-              ))}
+              <button
+                type="button"
+                onClick={onReset}
+                className="text-[10px] font-bold uppercase tracking-widest text-red-400/70 hover:text-red-600 transition-colors"
+              >
+                Reset Planner
+              </button>
+            </div>
+
+            {/* Main Hero Row: Title & Summary + Circular SVG Icon ActionButtons */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2.5 max-w-3xl">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {formData.legs && formData.legs.length >= 2 ? (
+                    formData.legs.map((leg, i) => (
+                      <React.Fragment key={`${leg.destination}-${i}`}>
+                        {i > 0 && <span className="text-gold-600 font-bold">→</span>}
+                        <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 font-bold">
+                          {leg.destination} · {leg.days}d
+                        </span>
+                      </React.Fragment>
+                    ))
+                  ) : (
+                    formData.destination && (
+                      <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 font-bold">
+                        {formData.destination}
+                      </span>
+                    )
+                  )}
+                  {dateRangeLabel && (
+                    <span className="px-2.5 py-1 rounded-full bg-parchment-200 text-navy-800 font-semibold">
+                      {dateRangeLabel}
+                    </span>
+                  )}
+                  {(formData.pace || formData.budget) && (
+                    <span className="px-2.5 py-1 rounded-full bg-parchment-200 text-navy-800 font-semibold">
+                      {[formData.pace, formData.budget ? budgetSymbol : null].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </div>
+
+                <h1 className="text-3xl sm:text-4xl font-serif font-bold text-navy-900 tracking-tight leading-[1.15]">
+                  {selectedOption.tripTitle}
+                </h1>
+                <p className="text-sm sm:text-[15px] text-gray-600 font-sans leading-relaxed">
+                  {selectedOption.summary}
+                </p>
+              </div>
+
+              {/* Restored Original Circular SVG Icon ActionButtons */}
+              <div className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
+                <ActionButton
+                  icon={
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                    </svg>
+                  }
+                  label="Refine"
+                  onClick={() => setShowRefineModal(true)}
+                />
+                <ActionButton
+                  icon={
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                  }
+                  label="Share"
+                  onClick={() => {
+                    setShowShareModal(true);
+                    setGeneratedLink('');
+                  }}
+                />
+                <ActionButton
+                  active={isSaved}
+                  icon={
+                    <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                    </svg>
+                  }
+                  label={isSaved ? 'Saved' : 'Save'}
+                  onClick={onSave}
+                />
+                <ActionButton
+                  icon={
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                  }
+                  label="Export"
+                  onClick={handleExportExcel}
+                />
+              </div>
             </div>
           </div>
 
-          <div
-            id="map"
-            className="md:col-span-2 bg-white p-4 rounded-[2.5rem] shadow-xl border border-gray-100 flex flex-col relative z-0 scroll-mt-32"
-          >
-            {/* Day-Synced Map Controls */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 px-1">
+          {/* Integrated 4-Column Editorial Dossier Strip */}
+          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-parchment-200 border-t border-parchment-200 bg-parchment-100/70">
+            <button
+              type="button"
+              onClick={() => scrollToSection('essentials')}
+              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+            >
+              <span className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-base shrink-0">
+                🌤️
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
+                  Conditions
+                </div>
+                <div className="text-xs font-bold text-navy-900 truncate">
+                  {summarizeWeatherSnippet(selectedOption.travelTips?.weatherExpectations)}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('visual-log')}
+              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+            >
+              <span className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-base shrink-0">
+                📸
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
+                  Visual Highlights
+                </div>
+                <div className="text-xs font-bold text-navy-900 truncate">
+                  {uniqueHighlights.length} curated sights
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('accommodations')}
+              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+            >
+              <span className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-base shrink-0">
+                🏨
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
+                  Recommended Stays
+                </div>
+                <div className="text-xs font-bold text-navy-900 truncate">
+                  {summarizeStaysSnippet(selectedOption.accommodations)}
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => scrollToSection('essentials')}
+              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+            >
+              <span className="w-9 h-9 rounded-xl bg-parchment-200 border border-parchment-200 flex items-center justify-center text-base shrink-0">
+                🧭
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
+                  Notes &amp; Intel
+                </div>
+                <div className="text-xs font-bold text-navy-900 truncate">
+                  Budget, etiquette &amp; {selectedOption.resources?.length || 0} guides
+                </div>
+              </div>
+            </button>
+          </div>
+        </header>
+
+        {/* ========================================================= */}
+        {/* 2. SINGLE UNIFIED DAY STRIP + A1 SPLIT-VIEW               */}
+        {/* ========================================================= */}
+        <section id="daily-log" className="space-y-5 scroll-mt-24">
+          {/* Unified Day Strip (The ONLY itinerary control bar) */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 flex-1">
               <button
                 type="button"
-                onClick={() => setSyncedDayIndex(null)}
-                className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all border ${
-                  syncedDayIndex === null
-                    ? 'bg-navy-900 text-gold-500 border-navy-900 shadow-sm'
-                    : 'bg-parchment-100 text-navy-700 border-parchment-200 hover:border-gold-500'
+                onClick={() => handleSelectDay(null)}
+                className={`shrink-0 min-h-[38px] px-4 py-2 rounded-full text-xs font-bold border transition-all ${
+                  selectedDayIndex === null
+                    ? 'bg-navy-900 text-gold-500 border-navy-900 shadow-md'
+                    : 'bg-white text-navy-900 border-parchment-200 hover:border-navy-900'
                 }`}
               >
-                All Days
+                All {schedule.length}d
               </button>
-              {selectedOption.schedule.map((day, idx) => {
+
+              {schedule.map((day, idx) => {
+                const city = dayCityMap[idx];
+                const prevCity = idx > 0 ? dayCityMap[idx - 1] : null;
+                const showCityHeader = Boolean(city && city !== prevCity);
+                const active = selectedDayIndex === idx;
                 const color = getDayColor(idx);
-                const active = syncedDayIndex === idx;
+                const shortDate = formatShortDate(day.date);
+
                 return (
-                  <button
-                    key={`map-day-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      setSyncedDayIndex(idx);
-                      setOpenDays((prev) => ({ ...prev, [idx]: true }));
-                    }}
-                    className={`shrink-0 min-h-[36px] px-3.5 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all border inline-flex items-center gap-2 ${
-                      active
-                        ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
-                        : 'bg-white text-navy-700 border-gray-200 hover:border-navy-900'
-                    }`}
-                  >
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                    {day.day}
-                  </button>
+                  <React.Fragment key={`${day.day}-${idx}`}>
+                    {showCityHeader && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDay(idx)}
+                        className="shrink-0 ml-2.5 mr-1 text-[11px] font-bold uppercase tracking-widest text-gold-600 hover:underline"
+                        title={`Jump to ${city}`}
+                      >
+                        {city}
+                      </button>
+                    )}
+                    <button
+                      ref={(el) => {
+                        dayPillRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      onClick={() => handleSelectDay(idx)}
+                      className={`shrink-0 min-h-[38px] px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-navy-900 text-white border-navy-900 shadow-md'
+                          : 'bg-white text-navy-900 border-parchment-200 hover:border-gold-500'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span>{day.day}</span>
+                      {shortDate && (
+                        <span className={`${active ? 'text-gold-500' : 'text-gray-400'} font-normal`}>
+                          {shortDate}
+                        </span>
+                      )}
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </div>
 
-            <div className="w-full h-96 md:h-[26rem] rounded-[2rem] overflow-hidden relative z-0">
-              <div ref={mapContainerRef} className="w-full h-full z-0"></div>
+            {schedule.length > 1 && (
+              <div className="hidden sm:flex items-center gap-1.5 shrink-0 pl-2 border-l border-parchment-200">
+                <button
+                  type="button"
+                  onClick={() => handleStepDay(-1)}
+                  disabled={selectedDayIndex === 0}
+                  aria-label="Previous day"
+                  className="w-9 h-9 rounded-full bg-white border border-parchment-200 text-navy-900 hover:border-navy-900 disabled:opacity-35 flex items-center justify-center text-sm font-bold shadow-sm transition-all"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepDay(1)}
+                  disabled={selectedDayIndex !== null && selectedDayIndex >= schedule.length - 1}
+                  aria-label="Next day"
+                  className="w-9 h-9 rounded-full bg-white border border-parchment-200 text-navy-900 hover:border-navy-900 disabled:opacity-35 flex items-center justify-center text-sm font-bold shadow-sm transition-all"
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* A1 Split-View Grid: Left Itinerary (7 cols) + Right Sticky Leaflet Map (5 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: Focused Day Stops OR All-Days Scannable Overview */}
+            <div className="lg:col-span-7 space-y-4 min-w-0">
+              {selectedDayIndex === null ? (
+                /* ALL DAYS OVERVIEW */
+                <div className="space-y-6">
+                  {groupedDays.map((group, gIdx) => (
+                    <div key={`${group.city || 'trip'}-${gIdx}`} className="space-y-3">
+                      {group.city && (
+                        <div className="flex items-center gap-3">
+                          <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-bold uppercase tracking-wider">
+                            Leg {gIdx + 1} · {group.city}
+                          </span>
+                          <span className="text-xs text-gray-500 font-semibold">
+                            {group.items.length} {group.items.length === 1 ? 'day' : 'days'}
+                          </span>
+                          <div className="h-px bg-parchment-200 flex-1" />
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {group.items.map(({ day, idx }) => {
+                          const color = getDayColor(idx);
+                          const stops = flattenDayStops(day);
+                          const stopPreview = stops.map((s) => s.activity.title).join(' → ');
+                          return (
+                            <button
+                              key={`${day.day}-${idx}`}
+                              type="button"
+                              onClick={() => handleSelectDay(idx)}
+                              className="bg-white border border-parchment-200 rounded-2xl p-4 text-left hover:border-gold-500 hover:shadow-md transition-all"
+                              style={{ borderLeft: `4px solid ${color}` }}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                                <span className="font-bold text-navy-900">{day.day}</span>
+                                <span className="text-gray-500">{formatReadableDate(day.date)}</span>
+                              </div>
+                              {day.mainTransport && (
+                                <div className="text-[11px] font-semibold text-gold-600 truncate mb-1">
+                                  🚆 {day.mainTransport}
+                                </div>
+                              )}
+                              <div className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+                                {stopPreview || 'Open exploration day'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : activeDay ? (
+                /* FOCUSED DAY VIEW */
+                <>
+                  {/* Clean Editorial Day Header */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-white font-bold shadow-sm shrink-0"
+                        style={{ backgroundColor: activeDayColor }}
+                      >
+                        <span className="text-[9px] uppercase tracking-wider opacity-85 leading-none">
+                          Day
+                        </span>
+                        <span className="font-serif text-xl leading-tight">
+                          {selectedDayIndex + 1}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-gray-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span>{formatReadableDate(activeDay.date)}</span>
+                          {activeDayCity && (
+                            <>
+                              <span>·</span>
+                              <span className="text-navy-900 font-bold">{activeDayCity}</span>
+                            </>
+                          )}
+                          <span>·</span>
+                          <span>
+                            {activeDayStops.length}{' '}
+                            {activeDayStops.length === 1 ? 'stop' : 'stops'}
+                          </span>
+                        </div>
+                        <h2 className="font-serif text-2xl font-bold text-navy-900 leading-tight mt-0.5 truncate">
+                          {activeDay.day}
+                          {activeDay.mainTransport ? (
+                            <span className="font-sans text-xs font-semibold text-gray-500 ml-2.5 align-middle hidden sm:inline">
+                              🚆 {activeDay.mainTransport}
+                            </span>
+                          ) : null}
+                        </h2>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Flush, Cleanly Aligned Photo-Forward Stop Cards */}
+                  {activeDayStops.length > 0 ? (
+                    <div className="space-y-3.5">
+                      {activeDayStops.map(({ period, periodLabel, activityIndex, activity: act, stopNumber }, stopIdx) => {
+                        const mapsUrl = getSafeMapsUrl(act, formData.destination);
+                        const hasSeparateWebsite =
+                          isSafeHttpUrl(act.link) && act.link.trim() !== mapsUrl;
+                        const isHovered = hoveredStopIndex === stopIdx;
+
+                        return (
+                          <div
+                            key={`${act.title}-${period}-${activityIndex}`}
+                            onMouseEnter={() => setHoveredStopIndex(stopIdx)}
+                            onMouseLeave={() => setHoveredStopIndex((prev) => (prev === stopIdx ? null : prev))}
+                            className={`bg-white border rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-150 flex flex-col sm:flex-row ${
+                              act.pinned
+                                ? 'border-gold-500 bg-parchment-100/40'
+                                : 'border-parchment-200'
+                            }`}
+                            style={{
+                              borderColor: isHovered ? activeDayColor : undefined,
+                              transform: isHovered ? 'translateY(-1px)' : undefined,
+                            }}
+                          >
+                            {/* Photo Panel with Integrated Stop Number + Period Pill */}
+                            <div className="sm:w-44 h-40 sm:h-auto shrink-0 relative bg-navy-900 overflow-hidden">
+                              <PlacePhoto
+                                photoUrl={act.photoUrl}
+                                alt={act.title}
+                                className="w-full h-full object-cover"
+                                fallbackClassName="w-full h-full min-h-[150px]"
+                                compact
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-navy-900/75 via-transparent to-navy-900/35 pointer-events-none" />
+
+                              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-navy-900/75 backdrop-blur-sm text-white text-[11px] font-bold">
+                                  <span
+                                    className="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0"
+                                    style={{ backgroundColor: activeDayColor }}
+                                  >
+                                    {stopNumber}
+                                  </span>
+                                  <span>{periodLabel}</span>
+                                </span>
+
+                                {typeof act.rating === 'number' && (
+                                  <span className="px-2 py-0.5 rounded-full bg-navy-900/85 backdrop-blur-sm text-gold-500 text-[11px] font-bold shrink-0">
+                                    ★ {act.rating.toFixed(1)}
+                                  </span>
+                                )}
+                              </div>
+
+                              {act.location && (
+                                <div className="absolute bottom-2.5 left-3 right-3 text-[11px] text-white/90 font-medium truncate">
+                                  📍 {act.location}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Card Body */}
+                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-2.5 min-w-0">
+                              <div>
+                                <div className="flex items-start justify-between gap-2">
+                                  <h3 className="font-bold text-base text-navy-900 leading-snug">
+                                    {act.title}
+                                  </h3>
+                                  {act.pinned && (
+                                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider bg-parchment-200 text-navy-900 px-2.5 py-0.5 rounded-full border border-gold-500/60">
+                                      Pinned
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mt-1">
+                                  {typeof act.userRatingCount === 'number' && act.userRatingCount > 0 && (
+                                    <span>{formatRatingCount(act.userRatingCount)} reviews</span>
+                                  )}
+                                  {act.verified && (
+                                    <span
+                                      className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded"
+                                      title="Verified via Google Places"
+                                    >
+                                      ✓ Verified
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed mt-2">
+                                  {act.description}
+                                </p>
+                              </div>
+
+                              {/* Links & Pin/Swap Controls */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-parchment-200/70">
+                                <div className="flex items-center gap-3">
+                                  <a
+                                    href={mapsUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-xs font-bold text-navy-900 hover:text-gold-600 transition-colors inline-flex items-center gap-1"
+                                  >
+                                    Open in Maps ↗
+                                  </a>
+                                  {hasSeparateWebsite && (
+                                    <a
+                                      href={act.link}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-xs font-bold text-gray-400 hover:text-navy-900 transition-colors"
+                                    >
+                                      Info →
+                                    </a>
+                                  )}
+                                </div>
+
+                                {!isStreaming && (onTogglePin || onReplaceActivity) && (
+                                  <div className="flex items-center gap-1.5">
+                                    {onTogglePin && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onTogglePin(selectedOptionIndex, selectedDayIndex, period, activityIndex)
+                                        }
+                                        className={`min-h-[34px] px-3 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1 border ${
+                                          act.pinned
+                                            ? 'bg-gold-500 text-navy-900 border-gold-500 shadow-sm'
+                                            : 'bg-parchment-100 text-navy-900 border-parchment-200 hover:border-gold-500'
+                                        }`}
+                                        title={act.pinned ? 'Unpin stop' : 'Pin favorite stop'}
+                                      >
+                                        <svg
+                                          className="w-3.5 h-3.5"
+                                          fill={act.pinned ? 'currentColor' : 'none'}
+                                          stroke="currentColor"
+                                          viewBox="0 0 24 24"
+                                        >
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="2"
+                                            d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
+                                          />
+                                        </svg>
+                                        {act.pinned ? 'Pinned' : 'Pin'}
+                                      </button>
+                                    )}
+                                    {onReplaceActivity && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleOpenSwapModal(
+                                            selectedDayIndex,
+                                            activeDay,
+                                            period,
+                                            activityIndex,
+                                            act
+                                          )
+                                        }
+                                        className="min-h-[34px] px-3 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-parchment-100 text-navy-900 border border-parchment-200 hover:bg-navy-900 hover:text-gold-500 hover:border-navy-900 transition-colors flex items-center gap-1"
+                                        title="Swap this stop for nearby alternatives"
+                                      >
+                                        <svg
+                                          className="w-3.5 h-3.5"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          viewBox="0 0 24 24"
+                                        >
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="2"
+                                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                          />
+                                        </svg>
+                                        Swap
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-parchment-200 rounded-3xl p-8 text-center text-sm text-gray-500 italic">
+                      Open day for spontaneous exploration.
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="bg-white border border-parchment-200 rounded-3xl p-10 text-center text-sm text-gray-500">
+                  {isStreaming ? 'Charting your daily itinerary...' : 'No schedule items yet.'}
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT COLUMN: Live Sticky Leaflet Route Map */}
+            <div id="map" className="lg:col-span-5 lg:sticky lg:top-6 scroll-mt-24">
+              <div className="bg-white border border-parchment-200 rounded-[1.75rem] overflow-hidden shadow-[0_8px_30px_rgba(10,25,47,0.06)] flex flex-col">
+                <div className="px-5 py-3.5 border-b border-parchment-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: activeDayColor }}
+                    />
+                    <span className="text-xs font-bold text-navy-900 truncate">
+                      {selectedDayIndex === null
+                        ? `Voyage Chart · ${formData.destination}`
+                        : `${activeDay?.day || `Day ${selectedDayIndex + 1}`} Chart${activeDayCity ? ` · ${activeDayCity}` : ''}`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-gray-500 shrink-0">
+                    {selectedDayIndex === null
+                      ? `${schedule.length} days`
+                      : `${activeDayStops.length} linked ${activeDayStops.length === 1 ? 'stop' : 'stops'}`}
+                  </span>
+                </div>
+
+                <div className="relative w-full h-72 sm:h-80 lg:h-[500px] bg-parchment-100 z-0">
+                  {isStreaming ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 text-gray-500">
+                      <div className="w-8 h-8 rounded-full border-2 border-parchment-200 border-t-gold-500 animate-spin mb-3" />
+                      <p className="text-xs font-bold uppercase tracking-widest text-navy-700">
+                        Plotting route coordinates...
+                      </p>
+                    </div>
+                  ) : (
+                    <div ref={mapContainerRef} className="w-full h-full z-0" />
+                  )}
+
+                  {/* Subtle Bottom Transit Pill inside Map */}
+                  {!isStreaming && (activeDay?.mainTransport || selectedDayIndex === null) && (
+                    <div className="absolute bottom-3 left-3 right-3 z-[400] pointer-events-none">
+                      <div className="bg-white/92 backdrop-blur-md border border-parchment-200 rounded-2xl px-3.5 py-2 text-xs flex items-center justify-between shadow-sm">
+                        <span className="truncate font-bold text-navy-900">
+                          {selectedDayIndex === null
+                            ? `Showing all ${schedule.length} days`
+                            : `🚆 ${activeDay?.mainTransport}`}
+                        </span>
+                        <span className="text-gray-500 font-semibold shrink-0 ml-2">
+                          {selectedDayIndex === null ? 'Click any pin' : 'Hover a stop'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
+
+        {/* ========================================================= */}
+        {/* 3. VISUAL HIGHLIGHTS (Airbnb-Style Editorial Mosaic)      */}
+        {/* ========================================================= */}
+        {uniqueHighlights.length > 0 && (
+          <section id="visual-log" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+            <div className="flex items-baseline justify-between gap-4">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
+                  Curated Sights
+                </span>
+                <h2 className="font-serif text-2xl font-bold text-navy-900">Visual Highlights</h2>
+              </div>
+              <span className="text-xs text-gray-500 hidden sm:inline">
+                Click any highlight to jump to its day
+              </span>
+            </div>
+
+            {uniqueHighlights.length >= 5 ? (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+                {/* Large Hero Highlight */}
+                {(() => {
+                  const hero = uniqueHighlights[0];
+                  return (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectDay(hero.dayIndex, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectDay(hero.dayIndex, true);
+                        }
+                      }}
+                      className="md:col-span-6 h-64 md:h-80 rounded-[1.75rem] overflow-hidden relative group text-left shadow-md cursor-pointer border border-parchment-200"
+                    >
+                      <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
+                        <PlacePhoto
+                          photoUrl={hero.activity.photoUrl}
+                          alt={hero.activity.title}
+                          className="w-full h-full object-cover"
+                          fallbackClassName="w-full h-full"
+                        />
+                      </div>
+                      <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-navy-900/80 backdrop-blur-sm text-gold-500 text-xs font-bold">
+                        {hero.dayLabel}
+                        {hero.city ? ` · ${hero.city}` : ''}
+                      </span>
+                      <div className="absolute top-4 right-4 flex items-center gap-1.5">
+                        {typeof hero.activity.rating === 'number' && (
+                          <span className="px-2.5 py-1 rounded-full bg-navy-900/80 backdrop-blur-sm text-gold-500 text-xs font-bold">
+                            ★ {hero.activity.rating.toFixed(1)}
+                          </span>
+                        )}
+                        <a
+                          href={getSafeMapsUrl(hero.activity, formData.destination)}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2.5 py-1 rounded-full bg-white/90 text-navy-900 hover:bg-gold-500 text-[11px] font-bold transition-colors"
+                          title="Open in Google Maps"
+                        >
+                          Maps ↗
+                        </a>
+                      </div>
+                      <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-navy-900/95 via-navy-900/55 to-transparent pt-20 text-white">
+                        <div className="font-serif text-xl font-bold leading-snug">
+                          {hero.activity.title}
+                        </div>
+                        <div className="text-xs text-white/80 mt-1">
+                          📍 {hero.activity.location}
+                        </div>
+                        {hero.activity.photoAttribution && (
+                          <p className="text-[10px] text-white/50 mt-1 truncate">
+                            Photo: {hero.activity.photoAttribution}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 4 Mosaic Cards */}
+                <div className="md:col-span-6 grid grid-cols-2 gap-3.5">
+                  {uniqueHighlights.slice(1, 5).map((item, idx) => (
+                    <div
+                      key={`${item.activity.title}-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectDay(item.dayIndex, true)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectDay(item.dayIndex, true);
+                        }
+                      }}
+                      className="h-40 md:h-[153px] rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-parchment-200"
+                    >
+                      <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
+                        <PlacePhoto
+                          photoUrl={item.activity.photoUrl}
+                          alt={item.activity.title}
+                          className="w-full h-full object-cover"
+                          fallbackClassName="w-full h-full"
+                          compact
+                        />
+                      </div>
+                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
+                        {typeof item.activity.rating === 'number' && (
+                          <span className="px-2 py-0.5 rounded-full bg-navy-900/80 text-gold-500 text-[11px] font-bold">
+                            ★ {item.activity.rating.toFixed(1)}
+                          </span>
+                        )}
+                        <a
+                          href={getSafeMapsUrl(item.activity, formData.destination)}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2 py-0.5 rounded-full bg-white/90 text-navy-900 hover:bg-gold-500 text-[10px] font-bold transition-colors"
+                          title="Open in Google Maps"
+                        >
+                          ↗
+                        </a>
+                      </div>
+                      <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-navy-900/95 via-navy-900/60 to-transparent pt-14 text-white">
+                        <div className="text-[11px] font-bold text-gold-500">
+                          {item.dayLabel}
+                          {item.city ? ` · ${item.city}` : ''}
+                        </div>
+                        <div className="font-bold text-sm leading-tight line-clamp-2">
+                          {item.activity.title}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {uniqueHighlights.map((item, idx) => (
+                  <div
+                    key={`${item.activity.title}-${idx}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSelectDay(item.dayIndex, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectDay(item.dayIndex, true);
+                      }
+                    }}
+                    className="h-60 rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-parchment-200"
+                  >
+                    <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
+                      <PlacePhoto
+                        photoUrl={item.activity.photoUrl}
+                        alt={item.activity.title}
+                        className="w-full h-full object-cover"
+                        fallbackClassName="w-full h-full"
+                      />
+                    </div>
+                    <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-navy-900/95 via-navy-900/60 to-transparent pt-16 text-white">
+                      <div className="text-[11px] font-bold text-gold-500">{item.dayLabel}</div>
+                      <div className="font-bold text-base leading-tight">{item.activity.title}</div>
+                      <div className="text-xs text-white/75 mt-0.5 truncate">{item.activity.location}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ========================================================= */}
+        {/* 4. RECOMMENDED STAYS                                      */}
+        {/* ========================================================= */}
+        {selectedOption.accommodations && selectedOption.accommodations.length > 0 && (
+          <section id="accommodations" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
+                Basecamps
+              </span>
+              <h2 className="font-serif text-2xl font-bold text-navy-900">Recommended Stays</h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {selectedOption.accommodations.map((acc, i) => {
+                const matchesBudget = formData.budget && acc.type === formData.budget;
+                return (
+                  <div
+                    key={i}
+                    className={`bg-white p-6 rounded-3xl flex flex-col justify-between transition-all ${
+                      matchesBudget
+                        ? 'border-2 border-gold-500 shadow-md'
+                        : 'border border-parchment-200 shadow-sm hover:shadow-md'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wide ${
+                              acc.type === 'Budget'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : acc.type === 'Luxury'
+                                  ? 'bg-purple-50 text-purple-700'
+                                  : 'bg-blue-50 text-blue-700'
+                            }`}
+                          >
+                            {acc.type}
+                          </span>
+                          {matchesBudget && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-parchment-200 text-navy-900 font-bold">
+                              Matches {budgetSymbol}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-bold text-gold-600 shrink-0">
+                          {acc.estimatedCost}
+                        </span>
+                      </div>
+                      <h3 className="font-serif font-bold text-lg text-navy-900 mb-2">
+                        {acc.name}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                        {acc.description}
+                      </p>
+                    </div>
+                    <a
+                      href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(acc.name + ' ' + formData.destination)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`mt-5 block w-full text-center py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors ${
+                        matchesBudget
+                          ? 'bg-navy-900 text-gold-500 hover:bg-navy-800'
+                          : 'bg-parchment-100 border border-parchment-200 text-navy-900 hover:bg-navy-900 hover:text-gold-500 hover:border-navy-900'
+                      }`}
+                    >
+                      Check Availability ↗
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* ========================================================= */}
+        {/* 5. CONDITIONS, CAPTAIN'S NOTES & INTEL (12-Col Bento)     */}
+        {/* ========================================================= */}
+        <section id="essentials" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
+              Field Briefing
+            </span>
+            <h2 className="font-serif text-2xl font-bold text-navy-900">Essentials &amp; Intel</h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Conditions + Packing Chips */}
+            <div className="lg:col-span-4 bg-white border border-parchment-200 rounded-3xl p-6 space-y-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-2xl bg-sky-50 flex items-center justify-center text-xl shrink-0">
+                  🌤️
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm text-navy-900">Conditions</h3>
+                  <div className="text-xs text-gray-500">Weather &amp; Packing</div>
+                </div>
+              </div>
+              <p className="text-xs sm:text-sm text-gray-600 whitespace-pre-line leading-relaxed">
+                {selectedOption.travelTips?.weatherExpectations}
+              </p>
+              {selectedOption.travelTips?.whatToPack &&
+                selectedOption.travelTips.whatToPack.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {selectedOption.travelTips.whatToPack.slice(0, 6).map((item, idx) => (
+                      <span
+                        key={`${item}-${idx}`}
+                        className="px-2.5 py-1 rounded-full bg-parchment-100 border border-parchment-200 text-xs font-medium text-navy-900"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                )}
+            </div>
+
+            {/* Captain's Notes */}
+            <div className="lg:col-span-5 bg-white border border-parchment-200 rounded-3xl p-6 space-y-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-2xl bg-parchment-200 flex items-center justify-center text-xl shrink-0">
+                  💡
+                </span>
+                <div>
+                  <h3 className="font-bold text-sm text-navy-900">Captain&apos;s Notes</h3>
+                  <div className="text-xs text-gray-500">Cost, Etiquette &amp; Food</div>
+                </div>
+              </div>
+              <div className="space-y-2 text-xs sm:text-sm text-gray-600 leading-relaxed">
+                {selectedOption.travelTips?.typicalPricing && (
+                  <p>
+                    <span className="font-bold text-navy-900">Cost:</span>{' '}
+                    {selectedOption.travelTips.typicalPricing}
+                  </p>
+                )}
+                {selectedOption.travelTips?.languageAndEtiquette && (
+                  <p>
+                    <span className="font-bold text-navy-900">Etiquette:</span>{' '}
+                    {selectedOption.travelTips.languageAndEtiquette}
+                  </p>
+                )}
+                {selectedOption.travelTips?.foodAndDrink && (
+                  <p>
+                    <span className="font-bold text-navy-900">Food:</span>{' '}
+                    {selectedOption.travelTips.foodAndDrink}
+                  </p>
+                )}
+                {selectedOption.travelTips?.moneySavingTips && (
+                  <p>
+                    <span className="font-bold text-navy-900">Tip:</span>{' '}
+                    {selectedOption.travelTips.moneySavingTips}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Dark Navy Intel Card */}
+            <div
+              id="resources"
+              className="lg:col-span-3 bg-navy-900 text-white rounded-3xl p-6 space-y-3 shadow-md scroll-mt-24"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-serif font-bold text-lg text-gold-500">Intel</h3>
+                <span className="text-[10px] uppercase tracking-widest text-white/50 font-bold">
+                  Vetted
+                </span>
+              </div>
+              <div className="space-y-2">
+                {selectedOption.resources && selectedOption.resources.length > 0 ? (
+                  selectedOption.resources.map((res, i) => (
+                    <a
+                      key={i}
+                      href={res.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block p-3 rounded-2xl bg-white/10 hover:bg-white/15 transition-colors"
+                    >
+                      <p className="font-bold text-xs leading-snug">{res.title}</p>
+                      <p className="text-[10px] uppercase tracking-wider text-gold-500/80 mt-0.5">
+                        {res.source} ↗
+                      </p>
+                    </a>
+                  ))
+                ) : (
+                  <p className="text-xs text-white/60 italic">No external guides attached.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       {/* Surgical Swap Activity Modal */}
