@@ -45,16 +45,17 @@ import {
   SAMPLE_SAVED_TRIPS,
 } from './data/sampleItinerary';
 import { SavedTripsView } from './components/SavedTripsView';
+import { SharedTripArrival } from './components/SharedTripArrival';
 
 type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
 
-const isSampleItineraryMode =
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('sample') === 'itinerary';
-
-const isSampleTripsMode =
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('sample') === 'trips';
+const sampleParam =
+  typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('sample')
+    : null;
+const isSampleItineraryMode = sampleParam === 'itinerary' || sampleParam === 'shared';
+const isSampleSharedMode = sampleParam === 'shared';
+const isSampleTripsMode = sampleParam === 'trips';
 
 const App: React.FC = () => {
   const [showDesignSystem, setShowDesignSystem] = useState<boolean>(() => {
@@ -99,7 +100,8 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   
   // Shared View State
-  const [isSharedView, setIsSharedView] = useState(false);
+  const [isSharedView, setIsSharedView] = useState(isSampleSharedMode);
+  const [showSharedArrival, setShowSharedArrival] = useState(isSampleSharedMode);
   
   const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'RESET'>('LOGIN');
   const [authInput, setAuthInput] = useState({ email: '', password: '' });
@@ -167,6 +169,7 @@ const App: React.FC = () => {
               setFormData(data.formData);
               setItinerary(data.response);
               setIsSharedView(true);
+              setShowSharedArrival(true);
               setActiveSavedTripId(null);
               trackEvent('shared_trip_viewed');
             } else {
@@ -197,6 +200,7 @@ const App: React.FC = () => {
               const res = await generateItinerary(decoded);
               setItinerary(res);
               setIsSharedView(true);
+              setShowSharedArrival(true);
               setActiveSavedTripId(null);
               trackEvent('shared_trip_viewed');
             } catch (err) {
@@ -995,29 +999,28 @@ const App: React.FC = () => {
         )}
       </main>
 
-      {/* Shared View Editorial Invitation Bar */}
-      {isSharedView && (
-        <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 right-4 md:left-1/2 md:-translate-x-1/2 md:max-w-2xl rounded-3xl bg-ink-900 text-paper-card px-5 py-4 z-50 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xl border border-matcha-deep">
-          <div className="text-center sm:text-left">
-            <p className="font-mono text-sm font-semibold uppercase tracking-[0.18em] text-acid-mint leading-none">
-              TripGen
-            </p>
-            <p className="text-xs text-white/80 mt-1">
-              Inspired by this itinerary? Compose your own in moments.
-            </p>
-          </div>
-          <MagneticCTA
-            variant="persimmon"
-            size="md"
-            onClick={() => {
-              setView('HOME');
-              resetForm();
-            }}
-          >
-            Start Planning
-            <ArrowRightIcon className="w-4 h-4" />
-          </MagneticCTA>
-        </div>
+      {/* Shared View Recipient Arrival Postcard + Clone & Remix Dock */}
+      {isSharedView && itinerary && (
+        <SharedTripArrival
+          formData={formData}
+          itinerary={itinerary}
+          showArrivalCard={showSharedArrival}
+          onOpenItinerary={() => setShowSharedArrival(false)}
+          onRemixTrip={() => {
+            setShowSharedArrival(false);
+            setIsSharedView(false);
+            setItinerary(null);
+            setActiveSavedTripId(null);
+            setView('HOME');
+            window.history.replaceState({}, '', window.location.pathname);
+            showToast('Route loaded into planner — customize and generate!');
+          }}
+          onPlanNew={() => {
+            setShowSharedArrival(false);
+            setView('HOME');
+            resetForm();
+          }}
+        />
       )}
 
       {/* Mobile Floating Bottom Dock */}
