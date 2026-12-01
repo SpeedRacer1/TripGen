@@ -134,6 +134,8 @@ export interface Journal {
   createdAt: number;
   entries: JournalEntry[];
   coverImage?: string;
+  tripId?: string;
+  destination?: string;
 }
 
 export interface SavedTrip {

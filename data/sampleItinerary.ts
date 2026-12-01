@@ -1,4 +1,4 @@
-import { AdventureMode, GeneratedResponse, SavedTrip, TripFormData } from '../types';
+import { AdventureMode, GeneratedResponse, Journal, SavedTrip, TripFormData } from '../types';
 
 export const SAMPLE_ITINERARY_FORM: TripFormData = {
   destination: 'Tokyo & Kyoto',
@@ -361,4 +361,53 @@ export const SAMPLE_SAVED_TRIPS: SavedTrip[] = [
     },
   },
 ];
+
+export const SAMPLE_JOURNALS: Journal[] = [
+  {
+    id: 'sample-journal-japan',
+    title: 'Tokyo & Kyoto — Autumn Field Notes',
+    tripId: 'sample-tokyo-kyoto',
+    destination: 'Tokyo & Kyoto',
+    createdAt: Date.now() - 86400000 * 3,
+    entries: [
+      {
+        id: 'mem-1',
+        timestamp: Date.now() - 86400000 * 2,
+        text: 'Beat the crowds at Senso-ji right at 6:45 AM. The smell of incense drifting through the cedar eaves and fresh melon-pan from a side alley bakery was unforgettable.',
+        image:
+          'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?q=80&w=800&auto=format&fit=crop',
+        location: {
+          lat: 35.7148,
+          lng: 139.7967,
+          label: 'Asakusa, Tokyo',
+        },
+      },
+      {
+        id: 'mem-2',
+        timestamp: Date.now() - 86400000 * 1.5,
+        text: 'Found a tiny six-seat kissaten two blocks behind Nezu Museum — hand-whipped hojicha latte and jazz vinyl spinning in complete calm.',
+        image:
+          'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?q=80&w=800&auto=format&fit=crop',
+        location: {
+          lat: 35.6621,
+          lng: 139.717,
+          label: 'Minami-Aoyama, Tokyo',
+        },
+      },
+      {
+        id: 'mem-3',
+        timestamp: Date.now() - 86400000 * 0.5,
+        text: 'Golden hour climbing Ninenzaka stone steps in Higashiyama. Picked up two hand-thrown celadon tea cups from a family kiln.',
+        image:
+          'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop',
+        location: {
+          lat: 34.9977,
+          lng: 135.7808,
+          label: 'Higashiyama, Kyoto',
+        },
+      },
+    ],
+  },
+];
+
 

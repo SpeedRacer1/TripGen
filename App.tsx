@@ -42,10 +42,12 @@ import { uploadJournalPhoto } from './services/storageService';
 import {
   SAMPLE_ITINERARY_FORM,
   SAMPLE_ITINERARY_RESPONSE,
+  SAMPLE_JOURNALS,
   SAMPLE_SAVED_TRIPS,
 } from './data/sampleItinerary';
 import { SavedTripsView } from './components/SavedTripsView';
 import { SharedTripArrival } from './components/SharedTripArrival';
+import { ProfileView } from './components/ProfileView';
 
 type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
 
@@ -56,6 +58,11 @@ const sampleParam =
 const isSampleItineraryMode = sampleParam === 'itinerary' || sampleParam === 'shared';
 const isSampleSharedMode = sampleParam === 'shared';
 const isSampleTripsMode = sampleParam === 'trips';
+const isSampleJournalMode = sampleParam === 'journal' || sampleParam === 'journal-open';
+const isSampleJournalOpenMode = sampleParam === 'journal-open';
+const isSampleProfileMode = sampleParam === 'profile';
+const isSampleProfileGuestMode = sampleParam === 'profile-guest';
+const hasSampleUser = isSampleTripsMode || isSampleJournalMode || isSampleProfileMode;
 
 const App: React.FC = () => {
   const [showDesignSystem, setShowDesignSystem] = useState<boolean>(() => {
@@ -63,13 +70,16 @@ const App: React.FC = () => {
     return new URLSearchParams(window.location.search).get('ds') === '1';
   });
   const [currentUser, setCurrentUser] = useState<User | null>(() =>
-    isSampleTripsMode
-      ? { uid: 'sample-preview', email: 'preview@tripgen.ai', displayName: 'PREVIEW' }
+    hasSampleUser
+      ? { uid: 'sample-preview', email: 'alex@tripgen.ai', displayName: 'Alex Mercer' }
       : null
   );
-  const [view, setView] = useState<ViewState>(() =>
-    isSampleTripsMode ? 'SAVED_LOGS' : 'HOME'
-  );
+  const [view, setView] = useState<ViewState>(() => {
+    if (isSampleTripsMode) return 'SAVED_LOGS';
+    if (isSampleJournalMode) return 'JOURNAL';
+    if (isSampleProfileMode || isSampleProfileGuestMode) return 'ACCOUNT';
+    return 'HOME';
+  });
   
   const [formData, setFormData] = useState<TripFormData>(() =>
     isSampleItineraryMode
@@ -89,10 +99,16 @@ const App: React.FC = () => {
     isSampleItineraryMode ? SAMPLE_ITINERARY_RESPONSE : null
   );
   const [savedTrips, setSavedTrips] = useState<SavedTrip[]>(() =>
-    isSampleTripsMode ? SAMPLE_SAVED_TRIPS : []
+    hasSampleUser ? SAMPLE_SAVED_TRIPS : []
   );
-  const [journals, setJournals] = useState<Journal[]>([]);
-  const [userSettings, setUserSettings] = useState<UserSettings>({ defaultPreferences: "" });
+  const [journals, setJournals] = useState<Journal[]>(() =>
+    hasSampleUser ? SAMPLE_JOURNALS : []
+  );
+  const [userSettings, setUserSettings] = useState<UserSettings>(() =>
+    isSampleProfileMode
+      ? { defaultPreferences: 'Specialty coffee, Boutique hotels, Scenic rail' }
+      : { defaultPreferences: '' }
+  );
   const [activeSavedTripId, setActiveSavedTripId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -139,7 +155,7 @@ const App: React.FC = () => {
       if (user && !user.isAnonymous) {
         setCurrentUser({ uid: user.uid, email: user.email, displayName: user.displayName });
         loadUserData(user.uid);
-      } else if (!isSampleTripsMode) {
+      } else if (!hasSampleUser) {
         // If logged out OR anonymous, clear the user-facing state
         setCurrentUser(null);
         setSavedTrips([]);
@@ -800,14 +816,27 @@ const App: React.FC = () => {
         {view === 'JOURNAL' && (
           <JournalComponent
             journals={journals}
-            onCreateJournal={async (title) => {
+            savedTrips={savedTrips}
+            initialJournalId={isSampleJournalOpenMode ? SAMPLE_JOURNALS[0]?.id || null : null}
+            onCreateJournal={async (title, meta) => {
               if (!currentUser) return;
-              const newJ = { id: Date.now().toString(), title, createdAt: Date.now(), entries: [] };
+              const newJ: Journal = {
+                id: Date.now().toString(),
+                title,
+                createdAt: Date.now(),
+                entries: [],
+                ...(meta?.tripId ? { tripId: meta.tripId } : {}),
+                ...(meta?.destination ? { destination: meta.destination } : {}),
+              };
               const prevJournals = journals;
               const updated = [newJ, ...journals];
               setJournals(updated);
+              if (currentUser.uid === 'sample-preview') {
+                return newJ.id;
+              }
               try {
                 await createUserJournal(currentUser.uid, newJ);
+                return newJ.id;
               } catch (e) {
                 console.error("Failed to create journal", e);
                 setJournals(prevJournals);
@@ -819,14 +848,18 @@ const App: React.FC = () => {
               const prevJournals = journals;
               try {
                 let entryToSave = entry;
-                if (imageFile) {
+                if (imageFile && currentUser.uid !== 'sample-preview') {
                   const downloadUrl = await uploadJournalPhoto(currentUser.uid, jid, entry.id, imageFile);
                   entryToSave = { ...entry, image: downloadUrl };
+                } else if (imageFile) {
+                  entryToSave = { ...entry, image: URL.createObjectURL(imageFile) };
                 }
                 const updated = journals.map(j => j.id === jid ? { ...j, entries: [entryToSave, ...j.entries] } : j);
                 setJournals(updated);
-                await addUserJournalEntry(currentUser.uid, jid, entryToSave);
-                showToast("Journal entry saved.");
+                if (currentUser.uid !== 'sample-preview') {
+                  await addUserJournalEntry(currentUser.uid, jid, entryToSave);
+                }
+                showToast("Memory saved to journal.");
               } catch (e) {
                 console.error("Failed to save journal entry", e);
                 setJournals(prevJournals);
@@ -841,161 +874,43 @@ const App: React.FC = () => {
         )}
 
         {view === 'ACCOUNT' && (
-          <div className="max-w-2xl mx-auto animate-fade-in-up space-y-6">
-            <div className="border-b border-leaf-rule pb-5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-matcha-deep font-semibold">
-                MEMBER FOLIO
-              </p>
-              <h2 className="text-3xl sm:text-4xl font-serif text-ink-900 mt-1">
-                Traveler Profile
-              </h2>
-              <p className="text-ink-700 text-sm mt-1">
-                Manage your account and default travel tastes
-              </p>
-            </div>
-
-            {/* Auth Card */}
-            <div className="bg-ink-900 text-paper-card p-6 sm:p-8 rounded-3xl border border-ink-700">
-              {!currentUser ? (
-                <>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-acid-mint font-semibold mb-1">
-                    ACCOUNT ACCESS
-                  </p>
-                  <h3 className="text-2xl font-serif text-white mb-5">
-                    Sign in to save trips &amp; journal notes
-                  </h3>
-                  {authError && (
-                    <div className="bg-persimmon/20 border border-persimmon/50 p-3.5 rounded-2xl mb-4 text-sm text-white">
-                      {authError}
-                    </div>
-                  )}
-                  {authSuccess && (
-                    <div className="bg-matcha-deep/30 border border-acid-mint/50 p-3.5 rounded-2xl mb-4 text-sm text-acid-mint">
-                      {authSuccess}
-                    </div>
-                  )}
-                  <div className="space-y-3.5">
-                    <input
-                      type="email"
-                      placeholder="Email address"
-                      aria-label="Email address"
-                      className="w-full min-h-[48px] bg-white/10 border border-white/20 px-4 py-3 rounded-2xl text-white placeholder-white/55 focus:outline-none focus:border-acid-mint"
-                      value={authInput.email}
-                      onChange={e => setAuthInput({ ...authInput, email: e.target.value })}
-                    />
-                    <input
-                      type="password"
-                      placeholder="Password"
-                      aria-label="Password"
-                      className="w-full min-h-[48px] bg-white/10 border border-white/20 px-4 py-3 rounded-2xl text-white placeholder-white/55 focus:outline-none focus:border-acid-mint"
-                      value={authInput.password}
-                      onChange={e => setAuthInput({ ...authInput, password: e.target.value })}
-                    />
-
-                    <div className="flex gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleLogin}
-                        className="flex-1 min-h-[48px] bg-persimmon text-white py-3 rounded-full font-semibold text-sm hover:bg-persimmon-hover transition-colors"
-                      >
-                        Sign In
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRegister}
-                        className="flex-1 min-h-[48px] bg-transparent border border-white/30 text-white py-3 rounded-full font-semibold text-sm hover:bg-white/10 transition-colors"
-                      >
-                        Create Account
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleGoogleLogin}
-                      className="w-full min-h-[48px] bg-white text-ink-900 py-3 rounded-full font-semibold text-sm flex items-center justify-center gap-3 hover:bg-cream-canvas transition-colors"
-                    >
-                      <svg className="w-4 h-4" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
-                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
-                      </svg>
-                      Continue with Google
-                    </button>
-                    <div className="text-center pt-1">
-                      <button
-                        type="button"
-                        onClick={handleForgotPassword}
-                        className="min-h-[44px] px-3 text-xs text-acid-mint hover:text-white transition-colors underline underline-offset-4"
-                        disabled={authLoading}
-                      >
-                        Forgot Password?
-                      </button>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-acid-mint">
-                      SIGNED IN
-                    </p>
-                    <h3 className="text-2xl font-serif text-white mt-0.5">Welcome back</h3>
-                    <p className="text-sm text-white/75 mt-0.5">{currentUser.email}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await auth.signOut();
-                      setCurrentUser(null);
-                    }}
-                    className="min-h-[44px] px-5 py-2.5 bg-white/10 hover:bg-white/20 rounded-full text-acid-mint text-xs font-semibold uppercase tracking-wider transition-colors"
-                  >
-                    Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Preferences Card */}
-            <div className="bg-paper-card p-6 sm:p-8 rounded-3xl border border-leaf-rule">
-              <h3 className="text-2xl font-serif text-ink-900 mb-4">Default Travel Notes</h3>
-              {currentUser ? (
-                <>
-                  <label className="block font-mono text-[11px] uppercase tracking-wider text-ink-muted mb-2">
-                    Applied automatically to every new trip
-                  </label>
-                  <textarea
-                    value={userSettings.defaultPreferences}
-                    onChange={(e) => setUserSettings({ ...userSettings, defaultPreferences: e.target.value })}
-                    rows={4}
-                    className="w-full bg-cream-canvas border border-leaf-rule p-4 rounded-2xl text-sm text-ink-900 placeholder:text-ink-muted mb-4 focus:border-matcha-deep focus:bg-white outline-none transition-colors"
-                    placeholder="e.g. Specialty coffee, boutique design hotels, scenic rail over short-haul flights..."
-                  />
-                  <div className="flex justify-end">
-                    <MagneticCTA
-                      variant="matcha"
-                      size="md"
-                      onClick={async () => {
-                        try {
-                          await saveUserSettings(currentUser.uid, userSettings);
-                          showToast("Preferences saved.");
-                        } catch (e) {
-                          console.error(e);
-                          showToast("Failed to save preferences.");
-                        }
-                      }}
-                    >
-                      Save Preferences
-                    </MagneticCTA>
-                  </div>
-                </>
-              ) : (
-                <p className="text-sm text-ink-muted py-4 italic">
-                  Sign in above to save your default dining, pace, and transit preferences.
-                </p>
-              )}
-            </div>
-          </div>
+          <ProfileView
+            currentUser={currentUser}
+            savedTripsCount={savedTrips.length}
+            journalsCount={journals.length}
+            memoriesCount={journals.reduce((sum, j) => sum + j.entries.length, 0)}
+            authInput={authInput}
+            setAuthInput={setAuthInput}
+            authError={authError}
+            authSuccess={authSuccess}
+            authLoading={authLoading}
+            onLogin={handleLogin}
+            onRegister={handleRegister}
+            onGoogleLogin={handleGoogleLogin}
+            onForgotPassword={handleForgotPassword}
+            onSignOut={async () => {
+              if (isFirebaseConfigured && currentUser?.uid !== 'sample-preview') {
+                await auth.signOut();
+              }
+              setCurrentUser(null);
+            }}
+            userSettings={userSettings}
+            setUserSettings={setUserSettings}
+            onSavePreferences={async () => {
+              if (!currentUser) return;
+              if (currentUser.uid === 'sample-preview') {
+                showToast("Preferences saved.");
+                return;
+              }
+              try {
+                await saveUserSettings(currentUser.uid, userSettings);
+                showToast("Preferences saved.");
+              } catch (e) {
+                console.error(e);
+                showToast("Failed to save preferences.");
+              }
+            }}
+          />
         )}
       </main>
 
