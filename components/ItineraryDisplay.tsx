@@ -16,11 +16,17 @@ import { trackEvent } from '../services/analyticsService';
 import { TiltPostcard } from './ds/TiltPostcard';
 import { ShimmerFolio } from './ds/ShimmerFolio';
 import {
+  ArrowRightIcon,
+  BedIcon,
+  BookmarkIcon,
+  CameraIcon,
   CheckIcon,
   CopyIcon,
   NoteIcon,
   PinIcon,
+  SparkIcon,
   SunIcon,
+  TrainIcon,
 } from './ds/EditorialIcons';
 
 interface ItineraryDisplayProps {
@@ -51,14 +57,14 @@ interface ItineraryDisplayProps {
 }
 
 const DAY_COLORS = [
-  '#d4af37', // Gold
-  '#c2410c', // Terracotta
-  '#0d9488', // Ocean Teal
-  '#2563eb', // Royal Cobalt
-  '#7c3aed', // Deep Plum
-  '#15803d', // Forest Emerald
-  '#be123c', // Compass Crimson
-  '#0369a1', // Nautical Cerulean
+  '#166534', // Matcha Deep
+  '#FF4B1F', // Persimmon
+  '#0F766E', // Botanical Teal
+  '#28382B', // Forest Ink
+  '#C2410C', // Burnt Terracotta
+  '#3F6212', // Moss Olive
+  '#9F1239', // Editorial Carmine
+  '#1E3A8A', // Slate Indigo
 ];
 
 function getDayColor(dayIndex: number): string {
@@ -216,21 +222,9 @@ const PlacePhoto: React.FC<{
 
   return (
     <div
-      className={`bg-gradient-to-br from-navy-900 via-navy-800 to-navy-700 flex flex-col items-center justify-center text-gold-500/40 select-none ${fallbackClassName}`}
+      className={`bg-gradient-to-br from-matcha-inset via-cream-canvas to-acid-mint/50 flex flex-col items-center justify-center text-matcha-deep/45 select-none ${fallbackClassName}`}
     >
-      <svg
-        className={compact ? 'w-8 h-8' : 'w-14 h-14'}
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.2"
-          d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 0v3m0 14v3M2 12h3m14 0h3m-5.657-5.657l-2.121 5.657-5.657 2.121 2.121-5.657 5.657-2.121z"
-        />
-      </svg>
+      <CameraIcon className={compact ? 'w-7 h-7' : 'w-11 h-11'} />
     </div>
   );
 };
@@ -250,7 +244,7 @@ interface HighlightActivity {
   city: string | null;
 }
 
-// Action Button Component (Restored Original TripGen Circular SVG Icon Style)
+// Editorial Action Button Component
 const ActionButton: React.FC<{
   icon: React.ReactNode;
   label: string;
@@ -264,24 +258,25 @@ const ActionButton: React.FC<{
     onClick={onClick}
     disabled={disabled}
     title={title}
-    className={`flex flex-col items-center gap-1.5 group min-w-[54px] ${
+    aria-label={title || label}
+    className={`flex flex-col items-center gap-1.5 group min-w-[52px] min-h-[44px] ${
       disabled ? 'opacity-40 cursor-not-allowed' : ''
     }`}
   >
     <div
       className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 border ${
         active
-          ? 'bg-gold-500 text-navy-900 border-gold-500 ring-4 ring-parchment-200 shadow-md'
+          ? 'bg-persimmon text-white border-persimmon ring-4 ring-persimmon-soft shadow-sm'
           : disabled
-          ? 'bg-white text-navy-900 border-parchment-200 shadow-sm'
-          : 'bg-white text-navy-900 border-parchment-200 shadow-sm group-hover:bg-navy-900 group-hover:text-gold-500 group-hover:border-navy-900'
+          ? 'bg-cream-canvas text-ink-muted border-leaf-rule'
+          : 'bg-cream-canvas text-ink-900 border-leaf-rule shadow-sm group-hover:bg-matcha-deep group-hover:text-white group-hover:border-matcha-deep'
       }`}
     >
       {icon}
     </div>
     <span
-      className={`text-[10px] font-bold uppercase tracking-widest transition-colors ${
-        active ? 'text-navy-900' : disabled ? 'text-gray-400' : 'text-gray-400 group-hover:text-navy-900'
+      className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+        active ? 'text-persimmon' : disabled ? 'text-ink-muted' : 'text-ink-muted group-hover:text-ink-900'
       }`}
     >
       {label}
@@ -410,11 +405,13 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     }).setView([0, 0], 2);
     mapInstanceRef.current = map;
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20,
-    }).addTo(map);
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: '&copy; Esri &copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }
+    ).addTo(map);
 
     const allMarkers: L.Layer[] = [];
     const focusedMarkers: L.Layer[] = [];
@@ -440,13 +437,13 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         const latLng: [number, number] = [act.coordinates.lat, act.coordinates.lng];
         routeLatLngs.push(latLng);
 
-        const size = isFocused ? 28 : 18;
-        const opacity = isFocused ? 1 : 0.32;
+        const size = isFocused ? 30 : 20;
+        const opacity = isFocused ? 1 : 0.36;
         const baseZ = isFocused ? 500 + stopIdx : stopIdx;
 
         const icon = L.divIcon({
           className: 'tripgen-day-pin',
-          html: `<div data-pin-inner="true" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#ffffff;border:2.5px solid #ffffff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${isFocused ? 11 : 9}px;box-shadow:0 2px 7px rgba(10,25,47,0.32);opacity:${opacity};transition:transform 160ms cubic-bezier(0.22,1,0.36,1);">${stopNumber}</div>`,
+          html: `<div data-pin-inner="true" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#ffffff;border:2.5px solid #ffffff;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700;font-size:${isFocused ? 11 : 9}px;box-shadow:0 3px 10px rgba(16,26,18,0.28);opacity:${opacity};transition:transform 160ms cubic-bezier(0.22,1,0.36,1);">${stopNumber}</div>`,
           iconSize: [size, size],
           iconAnchor: [size / 2, size / 2],
         });
@@ -458,22 +455,24 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
         // Safe DOM popup (no innerHTML with untrusted content)
         const popupWrap = document.createElement('div');
-        popupWrap.style.minWidth = '170px';
+        popupWrap.style.minWidth = '180px';
+        popupWrap.style.fontFamily = "'Instrument Sans', system-ui, sans-serif";
 
         const badge = document.createElement('div');
-        badge.textContent = `${day.day} • Stop ${stopNumber}`;
+        badge.textContent = `${day.day} · STOP ${stopNumber}`;
+        badge.style.fontFamily = "'IBM Plex Mono', ui-monospace, monospace";
         badge.style.fontSize = '10px';
-        badge.style.fontWeight = '700';
+        badge.style.fontWeight = '600';
         badge.style.textTransform = 'uppercase';
-        badge.style.letterSpacing = '0.08em';
+        badge.style.letterSpacing = '0.1em';
         badge.style.color = color;
-        badge.style.marginBottom = '2px';
+        badge.style.marginBottom = '3px';
         popupWrap.appendChild(badge);
 
         const titleEl = document.createElement('div');
         titleEl.textContent = act.title;
-        titleEl.style.fontWeight = '700';
-        titleEl.style.color = '#0a192f';
+        titleEl.style.fontWeight = '600';
+        titleEl.style.color = '#101A12';
         titleEl.style.fontSize = '13px';
         popupWrap.appendChild(titleEl);
 
@@ -481,7 +480,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           const locEl = document.createElement('div');
           locEl.textContent = act.location;
           locEl.style.fontSize = '11px';
-          locEl.style.color = '#64748b';
+          locEl.style.color = '#4E6152';
           locEl.style.marginTop = '2px';
           popupWrap.appendChild(locEl);
         }
@@ -489,10 +488,11 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         if (typeof act.rating === 'number') {
           const ratingEl = document.createElement('div');
           ratingEl.textContent = `★ ${act.rating.toFixed(1)} ${formatRatingCount(act.userRatingCount)}`;
+          ratingEl.style.fontFamily = "'IBM Plex Mono', ui-monospace, monospace";
           ratingEl.style.fontSize = '11px';
-          ratingEl.style.fontWeight = '700';
-          ratingEl.style.color = '#b4941f';
-          ratingEl.style.marginTop = '3px';
+          ratingEl.style.fontWeight = '600';
+          ratingEl.style.color = '#FF4B1F';
+          ratingEl.style.marginTop = '4px';
           popupWrap.appendChild(ratingEl);
         }
 
@@ -504,8 +504,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         linkEl.style.display = 'inline-block';
         linkEl.style.marginTop = '6px';
         linkEl.style.fontSize = '11px';
-        linkEl.style.fontWeight = '700';
-        linkEl.style.color = '#0a192f';
+        linkEl.style.fontWeight = '600';
+        linkEl.style.color = '#166534';
         popupWrap.appendChild(linkEl);
 
         marker.bindPopup(popupWrap);
@@ -602,7 +602,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     setHoveredStopIndex(null);
     if (dayIdx !== null) {
       const pill = dayPillRefs.current[dayIdx];
-      pill?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      pill?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
     }
     if (scrollToCourse) {
       scrollToSection('daily-log');
@@ -780,11 +780,25 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     () => (activeDay ? flattenDayStops(activeDay) : []),
     [activeDay]
   );
-  const activeDayColor = selectedDayIndex !== null ? getDayColor(selectedDayIndex) : '#d4af37';
+  const activeDayColor = selectedDayIndex !== null ? getDayColor(selectedDayIndex) : '#166534';
   const activeDayCity = selectedDayIndex !== null ? dayCityMap[selectedDayIndex] : null;
   const dateRangeLabel = formatDateRange(formData.startDate, formData.endDate);
   const budgetSymbol =
     formData.budget === 'Budget' ? '$' : formData.budget === 'Luxury' ? '$$$' : '$$';
+
+  // Close open modals on Escape for WCAG keyboard accessibility
+  useEffect(() => {
+    if (!swapTarget && !showShareModal && !showRefineModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSwapTarget(null);
+        setShowShareModal(false);
+        setShowRefineModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [swapTarget, showShareModal, showRefineModal]);
 
   // Grouped days for the "All Days" overview mode
   const groupedDays = useMemo(() => {
@@ -809,11 +823,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     <div className="w-full max-w-7xl mx-auto pb-28 px-1 sm:px-2 relative">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-24 left-1/2 transform -translate-x-1/2 bg-navy-900 text-white px-6 py-3 rounded-full shadow-2xl z-[70] animate-fade-in-up border border-gold-500/50 flex items-center gap-2">
-          <svg className="w-5 h-5 text-gold-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-          </svg>
-          <span className="text-xs font-bold uppercase tracking-widest">{toastMessage}</span>
+        <div
+          role="status"
+          className="fixed top-24 left-1/2 transform -translate-x-1/2 bg-ink-900 text-paper-card px-5 py-3 rounded-full shadow-xl z-[70] animate-fade-in-up border border-matcha-deep flex items-center gap-2"
+        >
+          <CheckIcon className="w-4 h-4 text-acid-mint shrink-0" />
+          <span className="font-mono text-xs font-semibold uppercase tracking-widest">
+            {toastMessage}
+          </span>
         </div>
       )}
 
@@ -839,115 +856,120 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           id="overview"
           className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_12px_36px_-18px_rgba(16,26,18,0.12)] overflow-hidden"
         >
-          <div className="relative z-10 p-5 sm:p-8 pb-6 space-y-6">
-            {/* Top Utility Row: Back + Edition Switcher + Reset */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="min-w-[44px] min-h-[44px] rounded-full bg-cream-canvas border border-leaf-rule text-ink-900 hover:border-matcha-deep flex items-center justify-center transition-colors"
-                  title="Back to Planner"
-                  aria-label="Back to Planner"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                  </svg>
-                </button>
-
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {data.options.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedOptionIndex(idx)}
-                      className={`whitespace-nowrap min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all ${
-                        selectedOptionIndex === idx
-                          ? 'bg-matcha-deep text-white shadow-sm'
-                          : 'bg-cream-canvas text-ink-700 border border-leaf-rule hover:border-matcha-deep'
-                      }`}
-                    >
-                      Edition {idx === 0 ? 'I' : 'II'}
-                    </button>
-                  ))}
-
-                  {data.options.length === 1 && onGenerateOption2 && (
-                    <button
-                      type="button"
-                      onClick={onGenerateOption2}
-                      disabled={isStreaming || isGeneratingOption2}
-                      className="whitespace-nowrap min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-persimmon text-ink-900 bg-persimmon-soft/50 hover:bg-persimmon-soft disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                    >
-                      {isGeneratingOption2 ? (
-                        <>
-                          <span className="inline-block w-3 h-3 rounded-full border-2 border-persimmon border-t-transparent animate-spin" />
-                          Composing Edition II...
-                        </>
-                      ) : (
-                        '+ Compare Edition II'
-                      )}
-                    </button>
-                  )}
-                </div>
-              </div>
-
+          {/* Top Matcha Deep Masthead Strip (matches Boarding Pass header language) */}
+          <div className="bg-matcha-deep text-white px-4 sm:px-8 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
-                onClick={onReset}
-                className="min-h-[44px] px-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-muted hover:text-persimmon transition-colors"
+                onClick={onBack}
+                className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 border border-white/20 text-white hover:bg-white hover:text-matcha-deep flex items-center justify-center shrink-0 transition-colors"
+                title="Back to Planner"
+                aria-label="Back to Planner"
               >
-                Reset Planner
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
               </button>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+                {data.options.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedOptionIndex(idx)}
+                    className={`whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all shrink-0 ${
+                      selectedOptionIndex === idx
+                        ? 'bg-paper-card text-matcha-deep shadow-sm'
+                        : 'bg-white/12 text-white border border-white/25 hover:bg-white/20'
+                    }`}
+                  >
+                    Edition {idx === 0 ? 'I' : 'II'}
+                  </button>
+                ))}
+
+                {data.options.length === 1 && onGenerateOption2 && (
+                  <button
+                    type="button"
+                    onClick={onGenerateOption2}
+                    disabled={isStreaming || isGeneratingOption2}
+                    className="whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-acid-mint/70 text-acid-mint bg-white/10 hover:bg-white/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
+                  >
+                    {isGeneratingOption2 ? (
+                      <>
+                        <span className="inline-block w-3 h-3 rounded-full border-2 border-acid-mint border-t-transparent animate-spin" />
+                        Composing Edition II...
+                      </>
+                    ) : (
+                      '+ Compare Edition II'
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Main Hero Row: Title & Summary + Circular SVG Icon ActionButtons */}
+            <button
+              type="button"
+              onClick={onReset}
+              className="min-h-[44px] px-2.5 sm:px-3 shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-acid-mint hover:text-white transition-colors"
+            >
+              <span className="sm:hidden">Reset</span>
+              <span className="hidden sm:inline">Reset Planner</span>
+            </button>
+          </div>
+
+          <div className="relative z-10 p-5 sm:p-8 pb-6 space-y-6">
+            {/* Main Hero Row: Title & Summary + Circular ActionButtons */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-2.5 max-w-3xl">
+              <div className="space-y-3 max-w-3xl">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {formData.legs && formData.legs.length >= 2 ? (
                     formData.legs.map((leg, i) => (
                       <React.Fragment key={`${leg.destination}-${i}`}>
-                        {i > 0 && <span className="text-gold-600 font-bold">→</span>}
-                        <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 font-bold">
+                        {i > 0 && <span className="text-persimmon font-mono font-bold">→</span>}
+                        <span className="font-mono uppercase tracking-wider text-[11px] px-3 py-1 rounded-full bg-acid-mint text-matcha-deep font-semibold border border-leaf-rule">
                           {leg.destination} · {leg.days}d
                         </span>
                       </React.Fragment>
                     ))
                   ) : (
                     formData.destination && (
-                      <span className="px-3 py-1 rounded-full bg-navy-900 text-gold-500 font-bold">
+                      <span className="font-mono uppercase tracking-wider text-[11px] px-3 py-1 rounded-full bg-acid-mint text-matcha-deep font-semibold border border-leaf-rule">
                         {formData.destination}
                       </span>
                     )
                   )}
                   {dateRangeLabel && (
-                    <span className="px-2.5 py-1 rounded-full bg-parchment-200 text-navy-800 font-semibold">
+                    <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-ink-700 font-medium">
                       {dateRangeLabel}
                     </span>
                   )}
                   {(formData.pace || formData.budget) && (
-                    <span className="px-2.5 py-1 rounded-full bg-parchment-200 text-navy-800 font-semibold">
+                    <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-ink-700 font-medium">
                       {[formData.pace, formData.budget ? budgetSymbol : null].filter(Boolean).join(' · ')}
                     </span>
                   )}
                 </div>
 
-                <h1 className="text-3xl sm:text-4xl font-serif font-bold text-navy-900 tracking-tight leading-[1.15]">
+                <h1 className="text-3xl sm:text-4xl font-sans font-semibold text-ink-900 tracking-tight leading-[1.12]">
                   {selectedOption.tripTitle}
                 </h1>
-                <p className="text-sm sm:text-[15px] text-gray-600 font-sans leading-relaxed">
+                <p className="text-sm sm:text-[15px] text-ink-700 font-sans leading-relaxed">
                   {selectedOption.summary}
                 </p>
               </div>
 
-              {/* Restored Original Circular SVG Icon ActionButtons */}
-              <div data-testid="itinerary-actions" data-streaming={isStreaming ? 'true' : 'false'} className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
+              {/* Action Buttons */}
+              <div
+                data-testid="itinerary-actions"
+                data-streaming={isStreaming ? 'true' : 'false'}
+                className="flex items-center gap-4 sm:gap-5 shrink-0 pt-1 lg:pt-0"
+              >
                 <ActionButton
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Refine itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
                     </svg>
                   }
                   label="Refine"
@@ -957,8 +979,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
                   }
                   label="Share"
@@ -969,8 +991,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                    <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                     </svg>
                   }
                   label={isSaved ? 'Saved' : 'Save'}
@@ -980,8 +1002,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Export to Excel'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
                   }
                   label="Export"
@@ -991,21 +1013,21 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </div>
           </div>
 
-          {/* Integrated 4-Column Editorial Dossier Strip */}
-          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-parchment-200 border-t border-parchment-200 bg-parchment-100/70">
+          {/* Integrated 4-Column Editorial Dossier Strip with symmetric hairlines */}
+          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-px bg-leaf-rule border-t border-dashed border-leaf-rule">
             <button
               type="button"
               onClick={() => scrollToSection('essentials')}
-              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
             >
-              <span className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-base shrink-0">
-                🌤️
+              <span className="w-9 h-9 rounded-xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
+                <SunIcon className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-matcha-deep transition-colors">
                   Conditions
                 </div>
-                <div className="text-xs font-bold text-navy-900 truncate">
+                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
                   {summarizeWeatherSnippet(selectedOption.travelTips?.weatherExpectations)}
                 </div>
               </div>
@@ -1014,16 +1036,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('visual-log')}
-              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
             >
-              <span className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-base shrink-0">
-                📸
+              <span className="w-9 h-9 rounded-xl bg-persimmon-soft text-persimmon border border-persimmon/20 flex items-center justify-center shrink-0">
+                <CameraIcon className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
-                  Visual Highlights
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-persimmon transition-colors">
+                  Highlights
                 </div>
-                <div className="text-xs font-bold text-navy-900 truncate">
+                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
                   {uniqueHighlights.length} curated sights
                 </div>
               </div>
@@ -1032,16 +1054,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('accommodations')}
-              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
             >
-              <span className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-base shrink-0">
-                🏨
+              <span className="w-9 h-9 rounded-xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
+                <BedIcon className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
-                  Recommended Stays
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-matcha-deep transition-colors">
+                  Stays
                 </div>
-                <div className="text-xs font-bold text-navy-900 truncate">
+                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
                   {summarizeStaysSnippet(selectedOption.accommodations)}
                 </div>
               </div>
@@ -1050,16 +1072,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('essentials')}
-              className="px-4 sm:px-5 py-3.5 text-left hover:bg-parchment-200/60 transition-colors flex items-center gap-3 group"
+              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
             >
-              <span className="w-9 h-9 rounded-xl bg-parchment-200 border border-parchment-200 flex items-center justify-center text-base shrink-0">
-                🧭
+              <span className="w-9 h-9 rounded-xl bg-matcha-inset text-ink-900 border border-leaf-rule flex items-center justify-center shrink-0">
+                <NoteIcon className="w-4 h-4" />
               </span>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gold-600 transition-colors">
-                  Notes &amp; Intel
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-ink-900 transition-colors">
+                  Travel Notes
                 </div>
-                <div className="text-xs font-bold text-navy-900 truncate">
+                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
                   Budget, etiquette &amp; {selectedOption.resources?.length || 0} guides
                 </div>
               </div>
@@ -1077,10 +1099,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectDay(null)}
-                className={`shrink-0 min-h-[38px] px-4 py-2 rounded-full text-xs font-bold border transition-all ${
+                className={`shrink-0 min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider border transition-all ${
                   selectedDayIndex === null
-                    ? 'bg-navy-900 text-gold-500 border-navy-900 shadow-md'
-                    : 'bg-white text-navy-900 border-parchment-200 hover:border-navy-900'
+                    ? 'bg-matcha-deep text-white border-matcha-deep shadow-sm'
+                    : 'bg-paper-card text-ink-900 border-leaf-rule hover:border-matcha-deep'
                 }`}
               >
                 All {schedule.length}d
@@ -1100,7 +1122,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSelectDay(idx)}
-                        className="shrink-0 ml-2.5 mr-1 text-[11px] font-bold uppercase tracking-widest text-gold-600 hover:underline"
+                        className="shrink-0 min-h-[44px] px-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-persimmon hover:underline"
                         title={`Jump to ${city}`}
                       >
                         {city}
@@ -1112,19 +1134,23 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       }}
                       type="button"
                       onClick={() => handleSelectDay(idx)}
-                      className={`shrink-0 min-h-[38px] px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                      className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                         active
-                          ? 'bg-navy-900 text-white border-navy-900 shadow-md'
-                          : 'bg-white text-navy-900 border-parchment-200 hover:border-gold-500'
+                          ? 'bg-matcha-deep text-white border-matcha-deep shadow-sm'
+                          : 'bg-paper-card text-ink-900 border-leaf-rule hover:border-matcha-deep'
                       }`}
                     >
                       <span
-                        className="w-2 h-2 rounded-full shrink-0"
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/60"
                         style={{ backgroundColor: color }}
                       />
                       <span>{day.day}</span>
                       {shortDate && (
-                        <span className={`${active ? 'text-gold-500' : 'text-gray-400'} font-normal`}>
+                        <span
+                          className={`font-mono text-[11px] ${
+                            active ? 'text-acid-mint' : 'text-ink-muted'
+                          } font-normal`}
+                        >
                           {shortDate}
                         </span>
                       )}
@@ -1135,13 +1161,13 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </div>
 
             {schedule.length > 1 && (
-              <div className="hidden sm:flex items-center gap-1.5 shrink-0 pl-2 border-l border-parchment-200">
+              <div className="hidden sm:flex items-center gap-1.5 shrink-0 pl-2 border-l border-leaf-rule">
                 <button
                   type="button"
                   onClick={() => handleStepDay(-1)}
                   disabled={selectedDayIndex === 0}
                   aria-label="Previous day"
-                  className="w-9 h-9 rounded-full bg-white border border-parchment-200 text-navy-900 hover:border-navy-900 disabled:opacity-35 flex items-center justify-center text-sm font-bold shadow-sm transition-all"
+                  className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card border border-leaf-rule text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 disabled:opacity-35 flex items-center justify-center text-base font-semibold shadow-sm transition-all"
                 >
                   ‹
                 </button>
@@ -1150,7 +1176,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   onClick={() => handleStepDay(1)}
                   disabled={selectedDayIndex !== null && selectedDayIndex >= schedule.length - 1}
                   aria-label="Next day"
-                  className="w-9 h-9 rounded-full bg-white border border-parchment-200 text-navy-900 hover:border-navy-900 disabled:opacity-35 flex items-center justify-center text-sm font-bold shadow-sm transition-all"
+                  className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card border border-leaf-rule text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 disabled:opacity-35 flex items-center justify-center text-base font-semibold shadow-sm transition-all"
                 >
                   ›
                 </button>
@@ -1163,16 +1189,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             {/* LEFT COLUMN: Focused Day Stops OR All-Days Scannable Overview */}
             <div className="lg:col-span-7 space-y-4 min-w-0">
               {selectedDayIndex === null ? (
-                /* ALL DAYS OVERVIEW — 3-Photo Strip Rows (Option 3) */
+                /* ALL DAYS OVERVIEW — Editorial Day Dossier Rows */
                 <div className="space-y-7">
                   {groupedDays.map((group, gIdx) => (
                     <div key={`${group.city || 'trip'}-${gIdx}`} className="space-y-3">
                       {group.city && (
                         <div className="flex items-baseline justify-between px-1">
-                          <h2 className="font-serif text-xl font-bold text-navy-900">
+                          <h2 className="font-sans text-xl font-semibold tracking-tight text-ink-900">
                             {group.city}
                           </h2>
-                          <span className="text-xs text-gray-500 font-semibold">
+                          <span className="font-mono text-[11px] text-ink-muted uppercase tracking-wider font-semibold">
                             {group.items.length} {group.items.length === 1 ? 'day' : 'days'}
                           </span>
                         </div>
@@ -1188,7 +1214,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                               key={`${day.day}-${idx}`}
                               type="button"
                               onClick={() => handleSelectDay(idx)}
-                              className="w-full bg-white rounded-3xl border border-parchment-200 hover:border-gold-500 hover:shadow-md p-4 text-left transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                              className="w-full bg-paper-card rounded-3xl border border-leaf-rule hover:border-matcha-deep hover:shadow-md p-4 text-left transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
                             >
                               <div className="min-w-0 flex-1 space-y-1.5">
                                 <div className="flex items-center gap-2">
@@ -1196,25 +1222,25 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                     className="w-2.5 h-2.5 rounded-full shrink-0"
                                     style={{ backgroundColor: color }}
                                   />
-                                  <span className="font-bold text-sm text-navy-900">
+                                  <span className="font-semibold text-sm text-ink-900">
                                     {day.day}
                                   </span>
-                                  <span className="text-xs text-gray-500">
+                                  <span className="font-mono text-xs text-ink-muted">
                                     {formatReadableDate(day.date)}
                                   </span>
                                 </div>
 
                                 {stops.length > 0 ? (
-                                  <div className="space-y-0.5 text-xs text-gray-600">
+                                  <div className="space-y-0.5 text-xs text-ink-700">
                                     {stops.slice(0, 3).map((s, sIdx) => (
                                       <div key={`${s.activity.title}-${sIdx}`} className="truncate">
-                                        <span className="text-gray-400 font-semibold mr-1.5">
+                                        <span className="font-mono text-ink-muted font-semibold mr-1.5">
                                           {s.stopNumber}.
                                         </span>
                                         <span
                                           className={
                                             sIdx === 0
-                                              ? 'font-bold text-navy-900 group-hover:text-gold-600 transition-colors'
+                                              ? 'font-semibold text-ink-900 group-hover:text-matcha-deep transition-colors'
                                               : ''
                                           }
                                         >
@@ -1223,14 +1249,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                       </div>
                                     ))}
                                     {stops.length > 3 && (
-                                      <div className="text-[11px] text-gray-400 pl-4">
+                                      <div className="font-mono text-[11px] text-ink-muted pl-4">
                                         +{stops.length - 3} more{' '}
                                         {stops.length - 3 === 1 ? 'stop' : 'stops'}
                                       </div>
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="text-xs text-gray-400 italic">
+                                  <div className="text-xs text-ink-muted italic">
                                     Open exploration day
                                   </div>
                                 )}
@@ -1242,7 +1268,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                   {photoStops.map((s, pIdx) => (
                                     <div
                                       key={`${s.activity.title}-thumb-${pIdx}`}
-                                      className="w-16 h-16 rounded-xl overflow-hidden bg-navy-900 shadow-sm shrink-0 group-hover:scale-[1.03] transition-transform"
+                                      className="w-16 h-16 rounded-xl overflow-hidden bg-matcha-inset border border-leaf-rule shrink-0 group-hover:scale-[1.03] transition-transform"
                                     >
                                       <PlacePhoto
                                         photoUrl={s.activity.photoUrl}
@@ -1269,23 +1295,23 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div
-                        className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-white font-bold shadow-sm shrink-0"
+                        className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-white font-semibold shadow-sm shrink-0 border border-white/25"
                         style={{ backgroundColor: activeDayColor }}
                       >
-                        <span className="text-[9px] uppercase tracking-wider opacity-85 leading-none">
+                        <span className="font-mono text-[9px] uppercase tracking-widest opacity-85 leading-none">
                           Day
                         </span>
-                        <span className="font-serif text-xl leading-tight">
+                        <span className="font-mono text-xl font-bold leading-tight">
                           {selectedDayIndex + 1}
                         </span>
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-gray-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <div className="font-mono text-xs font-medium text-ink-muted flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span>{formatReadableDate(activeDay.date)}</span>
                           {activeDayCity && (
                             <>
                               <span>·</span>
-                              <span className="text-navy-900 font-bold">{activeDayCity}</span>
+                              <span className="text-matcha-deep font-semibold">{activeDayCity}</span>
                             </>
                           )}
                           <span>·</span>
@@ -1294,11 +1320,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                             {activeDayStops.length === 1 ? 'stop' : 'stops'}
                           </span>
                         </div>
-                        <h2 className="font-serif text-2xl font-bold text-navy-900 leading-tight mt-0.5 truncate">
-                          {activeDay.day}
+                        <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900 leading-tight mt-0.5 truncate flex items-center gap-2.5 flex-wrap">
+                          <span>{activeDay.day}</span>
                           {activeDay.mainTransport ? (
-                            <span className="font-sans text-xs font-semibold text-gray-500 ml-2.5 align-middle hidden sm:inline">
-                              🚆 {activeDay.mainTransport}
+                            <span className="font-mono text-[11px] font-medium text-ink-muted hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-canvas border border-leaf-rule">
+                              <TrainIcon className="w-3.5 h-3.5 text-matcha-deep shrink-0" />
+                              <span>{activeDay.mainTransport}</span>
                             </span>
                           ) : null}
                         </h2>
@@ -1320,10 +1347,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                             key={`${act.title}-${period}-${activityIndex}`}
                             onMouseEnter={() => setHoveredStopIndex(stopIdx)}
                             onMouseLeave={() => setHoveredStopIndex((prev) => (prev === stopIdx ? null : prev))}
-                            className={`bg-white border rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-150 flex flex-col sm:flex-row ${
+                            className={`bg-paper-card border rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-150 flex flex-col sm:flex-row ${
                               act.pinned
-                                ? 'border-gold-500 bg-parchment-100/40'
-                                : 'border-parchment-200'
+                                ? 'border-persimmon bg-persimmon-soft/20'
+                                : 'border-leaf-rule'
                             }`}
                             style={{
                               borderColor: isHovered ? activeDayColor : undefined,
@@ -1331,7 +1358,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                             }}
                           >
                             {/* Photo Panel with Integrated Stop Number + Period Pill */}
-                            <div className="sm:w-44 h-40 sm:h-auto shrink-0 relative bg-navy-900 overflow-hidden">
+                            <div className="sm:w-44 h-40 sm:h-auto shrink-0 relative bg-matcha-inset overflow-hidden">
                               <PlacePhoto
                                 photoUrl={act.photoUrl}
                                 alt={act.title}
@@ -1339,12 +1366,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                 fallbackClassName="w-full h-full min-h-[150px]"
                                 compact
                               />
-                              <div className="absolute inset-0 bg-gradient-to-t from-navy-900/75 via-transparent to-navy-900/35 pointer-events-none" />
+                              <div className="absolute inset-0 bg-gradient-to-t from-ink-900/80 via-transparent to-ink-900/35 pointer-events-none" />
 
                               <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-navy-900/75 backdrop-blur-sm text-white text-[11px] font-bold">
+                                <span className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-ink-900/80 backdrop-blur-sm text-white font-mono text-[10px] uppercase tracking-wider font-semibold">
                                   <span
-                                    className="w-5 h-5 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0"
+                                    className="w-5 h-5 rounded-full text-white font-mono text-[11px] font-bold flex items-center justify-center shrink-0"
                                     style={{ backgroundColor: activeDayColor }}
                                   >
                                     {stopNumber}
@@ -1353,40 +1380,44 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                 </span>
 
                                 {typeof act.rating === 'number' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-navy-900/85 backdrop-blur-sm text-gold-500 text-[11px] font-bold shrink-0">
-                                    ★ {act.rating.toFixed(1)}
+                                  <span className="px-2 py-0.5 rounded-full bg-ink-900/85 backdrop-blur-sm text-white font-mono text-[11px] font-semibold shrink-0 inline-flex items-center gap-0.5">
+                                    <span className="text-persimmon">★</span>
+                                    <span>{act.rating.toFixed(1)}</span>
                                   </span>
                                 )}
                               </div>
 
                               {act.location && (
-                                <div className="absolute bottom-2.5 left-3 right-3 text-[11px] text-white/90 font-medium truncate">
-                                  📍 {act.location}
+                                <div className="absolute bottom-2.5 left-3 right-3 text-[11px] text-white/95 font-medium truncate inline-flex items-center gap-1">
+                                  <PinIcon className="w-3 h-3 text-acid-mint shrink-0" />
+                                  <span className="truncate">{act.location}</span>
                                 </div>
                               )}
                             </div>
 
                             {/* Card Body */}
-                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-2.5 min-w-0">
+                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
                               <div>
                                 <div className="flex items-start justify-between gap-2">
-                                  <h3 className="font-bold text-base text-navy-900 leading-snug">
+                                  <h3 className="font-sans font-semibold text-base text-ink-900 leading-snug">
                                     {act.title}
                                   </h3>
                                   {act.pinned && (
-                                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider bg-parchment-200 text-navy-900 px-2.5 py-0.5 rounded-full border border-gold-500/60">
+                                    <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider bg-persimmon-soft text-persimmon px-2.5 py-0.5 rounded-full border border-persimmon/30">
                                       Pinned
                                     </span>
                                   )}
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mt-1">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-1">
                                   {typeof act.userRatingCount === 'number' && act.userRatingCount > 0 && (
-                                    <span>{formatRatingCount(act.userRatingCount)} reviews</span>
+                                    <span className="font-mono text-[11px]">
+                                      {formatRatingCount(act.userRatingCount)} reviews
+                                    </span>
                                   )}
                                   {act.verified && (
                                     <span
-                                      className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded"
+                                      className="font-mono text-[10px] text-matcha-deep font-semibold bg-acid-mint px-2 py-0.5 rounded-full border border-leaf-rule"
                                       title="Verified via Google Places"
                                     >
                                       ✓ Verified
@@ -1394,19 +1425,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                   )}
                                 </div>
 
-                                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed mt-2">
+                                <p className="text-xs sm:text-sm text-ink-700 leading-relaxed mt-2">
                                   {act.description}
                                 </p>
                               </div>
 
                               {/* Links & Pin/Swap Controls */}
-                              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-parchment-200/70">
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-leaf-rule/70">
                                 <div className="flex items-center gap-3">
                                   <a
                                     href={mapsUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-xs font-bold text-navy-900 hover:text-gold-600 transition-colors inline-flex items-center gap-1"
+                                    className="min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold text-matcha-deep hover:text-persimmon transition-colors"
                                   >
                                     Open in Maps ↗
                                   </a>
@@ -1415,7 +1446,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                       href={act.link}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="text-xs font-bold text-gray-400 hover:text-navy-900 transition-colors"
+                                      className="min-h-[44px] inline-flex items-center text-xs font-semibold text-ink-muted hover:text-ink-900 transition-colors"
                                     >
                                       Info →
                                     </a>
@@ -1430,26 +1461,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                         onClick={() =>
                                           onTogglePin(selectedOptionIndex, selectedDayIndex, period, activityIndex)
                                         }
-                                        className={`min-h-[34px] px-3 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1 border ${
+                                        className={`min-h-[44px] px-3.5 py-2 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors flex items-center gap-1.5 border ${
                                           act.pinned
-                                            ? 'bg-gold-500 text-navy-900 border-gold-500 shadow-sm'
-                                            : 'bg-parchment-100 text-navy-900 border-parchment-200 hover:border-gold-500'
+                                            ? 'bg-persimmon text-white border-persimmon shadow-sm'
+                                            : 'bg-cream-canvas text-ink-900 border-leaf-rule hover:border-matcha-deep hover:bg-matcha-inset/60'
                                         }`}
                                         title={act.pinned ? 'Unpin stop' : 'Pin favorite stop'}
                                       >
-                                        <svg
-                                          className="w-3.5 h-3.5"
-                                          fill={act.pinned ? 'currentColor' : 'none'}
-                                          stroke="currentColor"
-                                          viewBox="0 0 24 24"
-                                        >
-                                          <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                            d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"
-                                          />
-                                        </svg>
+                                        <BookmarkIcon className="w-3.5 h-3.5" />
                                         {act.pinned ? 'Pinned' : 'Pin'}
                                       </button>
                                     )}
@@ -1465,7 +1484,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                             act
                                           )
                                         }
-                                        className="min-h-[34px] px-3 py-1 rounded-xl text-[10px] font-bold uppercase tracking-wider bg-parchment-100 text-navy-900 border border-parchment-200 hover:bg-navy-900 hover:text-gold-500 hover:border-navy-900 transition-colors flex items-center gap-1"
+                                        className="min-h-[44px] px-3.5 py-2 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider bg-cream-canvas text-ink-900 border border-leaf-rule hover:bg-matcha-deep hover:text-white hover:border-matcha-deep transition-colors flex items-center gap-1.5"
                                         title="Swap this stop for nearby alternatives"
                                       >
                                         <svg
@@ -1473,6 +1492,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                           fill="none"
                                           stroke="currentColor"
                                           viewBox="0 0 24 24"
+                                          aria-hidden="true"
                                         >
                                           <path
                                             strokeLinecap="round"
@@ -1493,7 +1513,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       })}
                     </div>
                   ) : (
-                    <div className="bg-white border border-parchment-200 rounded-3xl p-8 text-center text-sm text-gray-500 italic">
+                    <div className="bg-paper-card border border-leaf-rule rounded-3xl p-8 text-center text-sm text-ink-muted italic">
                       Open day for spontaneous exploration.
                     </div>
                   )}
@@ -1547,13 +1567,18 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   {/* Subtle Bottom Transit Pill inside Map */}
                   {!isStreaming && (activeDay?.mainTransport || selectedDayIndex === null) && (
                     <div className="absolute bottom-3 left-3 right-3 z-[400] pointer-events-none">
-                      <div className="bg-white/92 backdrop-blur-md border border-parchment-200 rounded-2xl px-3.5 py-2 text-xs flex items-center justify-between shadow-sm">
-                        <span className="truncate font-bold text-navy-900">
-                          {selectedDayIndex === null
-                            ? `Showing all ${schedule.length} days`
-                            : `🚆 ${activeDay?.mainTransport}`}
+                      <div className="bg-paper-card/95 backdrop-blur-md border border-leaf-rule rounded-2xl px-3.5 py-2 text-xs flex items-center justify-between shadow-sm">
+                        <span className="truncate font-semibold text-ink-900 inline-flex items-center gap-1.5 min-w-0">
+                          {selectedDayIndex === null ? (
+                            `Showing all ${schedule.length} days`
+                          ) : (
+                            <>
+                              <TrainIcon className="w-3.5 h-3.5 text-matcha-deep shrink-0" />
+                              <span className="truncate">{activeDay?.mainTransport}</span>
+                            </>
+                          )}
                         </span>
-                        <span className="text-gray-500 font-semibold shrink-0 ml-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted font-semibold shrink-0 ml-2">
                           {selectedDayIndex === null ? 'Click any pin' : 'Hover a stop'}
                         </span>
                       </div>
@@ -1566,18 +1591,20 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         </section>
 
         {/* ========================================================= */}
-        {/* 3. VISUAL HIGHLIGHTS (Airbnb-Style Editorial Mosaic)      */}
+        {/* 3. VISUAL HIGHLIGHTS (Editorial Photo Mosaic)             */}
         {/* ========================================================= */}
         {uniqueHighlights.length > 0 && (
-          <section id="visual-log" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+          <section id="visual-log" className="space-y-4 pt-6 border-t border-leaf-rule scroll-mt-24">
             <div className="flex items-baseline justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
                   Curated Sights
                 </span>
-                <h2 className="font-serif text-2xl font-bold text-navy-900">Visual Highlights</h2>
+                <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900">
+                  Visual Highlights
+                </h2>
               </div>
-              <span className="text-xs text-gray-500 hidden sm:inline">
+              <span className="font-mono text-[11px] text-ink-muted hidden sm:inline">
                 Click any highlight to jump to its day
               </span>
             </div>
@@ -1598,7 +1625,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           handleSelectDay(hero.dayIndex, true);
                         }
                       }}
-                      className="md:col-span-6 h-64 md:h-80 rounded-[1.75rem] overflow-hidden relative group text-left shadow-md cursor-pointer border border-parchment-200"
+                      className="md:col-span-6 h-64 md:h-80 rounded-[1.75rem] overflow-hidden relative group text-left shadow-sm cursor-pointer border border-leaf-rule"
                     >
                       <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
                         <PlacePhoto
@@ -1608,14 +1635,15 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           fallbackClassName="w-full h-full"
                         />
                       </div>
-                      <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-navy-900/80 backdrop-blur-sm text-gold-500 text-xs font-bold">
+                      <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-paper-card/95 backdrop-blur-sm text-ink-900 font-mono text-[11px] font-semibold uppercase tracking-wider shadow-sm">
                         {hero.dayLabel}
                         {hero.city ? ` · ${hero.city}` : ''}
                       </span>
                       <div className="absolute top-4 right-4 flex items-center gap-1.5">
                         {typeof hero.activity.rating === 'number' && (
-                          <span className="px-2.5 py-1 rounded-full bg-navy-900/80 backdrop-blur-sm text-gold-500 text-xs font-bold">
-                            ★ {hero.activity.rating.toFixed(1)}
+                          <span className="px-2.5 py-1 rounded-full bg-ink-900/85 backdrop-blur-sm text-white font-mono text-xs font-semibold inline-flex items-center gap-1">
+                            <span className="text-persimmon">★</span>
+                            <span>{hero.activity.rating.toFixed(1)}</span>
                           </span>
                         )}
                         <a
@@ -1623,21 +1651,22 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="px-2.5 py-1 rounded-full bg-white/90 text-navy-900 hover:bg-gold-500 text-[11px] font-bold transition-colors"
+                          className="px-2.5 py-1 rounded-full bg-paper-card/95 text-matcha-deep hover:bg-persimmon hover:text-white font-mono text-[11px] font-semibold transition-colors shadow-sm"
                           title="Open in Google Maps"
                         >
                           Maps ↗
                         </a>
                       </div>
-                      <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-navy-900/95 via-navy-900/55 to-transparent pt-20 text-white">
-                        <div className="font-serif text-xl font-bold leading-snug">
+                      <div className="absolute inset-x-0 bottom-0 p-6 bg-gradient-to-t from-ink-900/95 via-ink-900/60 to-transparent pt-20 text-white">
+                        <div className="font-sans text-xl font-semibold tracking-tight leading-snug">
                           {hero.activity.title}
                         </div>
-                        <div className="text-xs text-white/80 mt-1">
-                          📍 {hero.activity.location}
+                        <div className="text-xs text-white/90 mt-1 inline-flex items-center gap-1">
+                          <PinIcon className="w-3.5 h-3.5 text-acid-mint shrink-0" />
+                          <span>{hero.activity.location}</span>
                         </div>
                         {hero.activity.photoAttribution && (
-                          <p className="text-[10px] text-white/50 mt-1 truncate">
+                          <p className="font-mono text-[10px] text-white/70 mt-1 truncate">
                             Photo: {hero.activity.photoAttribution}
                           </p>
                         )}
@@ -1660,7 +1689,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           handleSelectDay(item.dayIndex, true);
                         }
                       }}
-                      className="h-40 md:h-[153px] rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-parchment-200"
+                      className="h-40 md:h-[153px] rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-leaf-rule"
                     >
                       <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
                         <PlacePhoto
@@ -1673,8 +1702,9 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       </div>
                       <div className="absolute top-2.5 right-2.5 flex items-center gap-1">
                         {typeof item.activity.rating === 'number' && (
-                          <span className="px-2 py-0.5 rounded-full bg-navy-900/80 text-gold-500 text-[11px] font-bold">
-                            ★ {item.activity.rating.toFixed(1)}
+                          <span className="px-2 py-0.5 rounded-full bg-ink-900/85 text-white font-mono text-[11px] font-semibold inline-flex items-center gap-0.5">
+                            <span className="text-persimmon">★</span>
+                            <span>{item.activity.rating.toFixed(1)}</span>
                           </span>
                         )}
                         <a
@@ -1682,18 +1712,18 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="px-2 py-0.5 rounded-full bg-white/90 text-navy-900 hover:bg-gold-500 text-[10px] font-bold transition-colors"
+                          className="px-2 py-0.5 rounded-full bg-paper-card/95 text-matcha-deep hover:bg-persimmon hover:text-white font-mono text-[10px] font-semibold transition-colors"
                           title="Open in Google Maps"
                         >
                           ↗
                         </a>
                       </div>
-                      <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-navy-900/95 via-navy-900/60 to-transparent pt-14 text-white">
-                        <div className="text-[11px] font-bold text-gold-500">
+                      <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-ink-900/95 via-ink-900/60 to-transparent pt-14 text-white">
+                        <div className="font-mono text-[10px] uppercase tracking-wider font-semibold text-acid-mint">
                           {item.dayLabel}
                           {item.city ? ` · ${item.city}` : ''}
                         </div>
-                        <div className="font-bold text-sm leading-tight line-clamp-2">
+                        <div className="font-sans font-semibold text-sm leading-tight line-clamp-2 mt-0.5">
                           {item.activity.title}
                         </div>
                       </div>
@@ -1715,7 +1745,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                         handleSelectDay(item.dayIndex, true);
                       }
                     }}
-                    className="h-60 rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-parchment-200"
+                    className="h-60 rounded-2xl overflow-hidden relative group text-left shadow-sm cursor-pointer border border-leaf-rule"
                   >
                     <div className="absolute inset-0 group-hover:scale-105 transition-transform duration-500">
                       <PlacePhoto
@@ -1725,10 +1755,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                         fallbackClassName="w-full h-full"
                       />
                     </div>
-                    <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-navy-900/95 via-navy-900/60 to-transparent pt-16 text-white">
-                      <div className="text-[11px] font-bold text-gold-500">{item.dayLabel}</div>
-                      <div className="font-bold text-base leading-tight">{item.activity.title}</div>
-                      <div className="text-xs text-white/75 mt-0.5 truncate">{item.activity.location}</div>
+                    <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-ink-900/95 via-ink-900/60 to-transparent pt-16 text-white">
+                      <div className="font-mono text-[10px] uppercase tracking-wider font-semibold text-acid-mint">
+                        {item.dayLabel}
+                      </div>
+                      <div className="font-sans font-semibold text-base leading-tight mt-0.5">
+                        {item.activity.title}
+                      </div>
+                      <div className="text-xs text-white/80 mt-0.5 truncate">
+                        {item.activity.location}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1746,7 +1782,9 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
                 Where to Stay
               </span>
-              <h2 className="font-serif text-2xl font-medium text-ink-900">Recommended Stays</h2>
+              <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900">
+                Recommended Stays
+              </h2>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1777,7 +1815,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           {acc.estimatedCost}
                         </span>
                       </div>
-                      <h3 className="font-serif text-xl text-ink-900 mb-2">
+                      <h3 className="font-sans font-semibold text-xl tracking-tight text-ink-900 mb-2">
                         {acc.name}
                       </h3>
                       <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
@@ -1811,19 +1849,21 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
               Before You Go
             </span>
-            <h2 className="font-serif text-2xl font-medium text-ink-900">Travel Notes &amp; Guides</h2>
+            <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900">
+              Travel Notes &amp; Guides
+            </h2>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Conditions + Packing Chips */}
             <div className="lg:col-span-4 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-acid-mint text-matcha-deep flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-2xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
                   <SunIcon className="w-5 h-5" />
                 </span>
                 <div>
                   <h3 className="font-semibold text-sm text-ink-900">Conditions</h3>
-                  <div className="text-xs text-ink-muted">Weather &amp; Packing</div>
+                  <div className="font-mono text-[11px] text-ink-muted">Weather &amp; Packing</div>
                 </div>
               </div>
               <p className="text-xs sm:text-sm text-ink-700 whitespace-pre-line leading-relaxed">
@@ -1847,12 +1887,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             {/* Local Notes */}
             <div className="lg:col-span-5 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-persimmon-soft text-persimmon flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-2xl bg-persimmon-soft text-persimmon border border-persimmon/20 flex items-center justify-center shrink-0">
                   <NoteIcon className="w-5 h-5" />
                 </span>
                 <div>
                   <h3 className="font-semibold text-sm text-ink-900">Local Notes</h3>
-                  <div className="text-xs text-ink-muted">Cost, Etiquette &amp; Dining</div>
+                  <div className="font-mono text-[11px] text-ink-muted">Cost, Etiquette &amp; Dining</div>
                 </div>
               </div>
               <div className="space-y-2 text-xs sm:text-sm text-ink-700 leading-relaxed">
@@ -1889,7 +1929,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               className="lg:col-span-3 bg-ink-900 text-paper-card rounded-3xl p-6 space-y-3 scroll-mt-24"
             >
               <div className="flex items-center justify-between">
-                <h3 className="font-serif text-lg text-acid-mint">Further Reading</h3>
+                <h3 className="font-sans font-semibold text-lg text-acid-mint">Further Reading</h3>
                 <span className="font-mono text-[10px] uppercase tracking-widest text-white/60 font-semibold">
                   Vetted
                 </span>
@@ -1921,14 +1961,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
       {/* Alternative Stops Swap Modal */}
       {swapTarget && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-ink-900/65 backdrop-blur-sm animate-fade-in">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSwapTarget(null);
+          }}
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-ink-900/65 backdrop-blur-sm animate-fade-in"
+        >
           <div className="bg-paper-card p-6 md:p-8 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto relative border border-leaf-rule">
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
                 <span className="inline-block font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep mb-1">
                   Alternative Stops · {swapTarget.day.day} ({swapTarget.period})
                 </span>
-                <h3 className="text-xl md:text-2xl font-serif text-ink-900">
+                <h3 className="text-xl md:text-2xl font-sans font-semibold tracking-tight text-ink-900">
                   Replace &ldquo;{swapTarget.activity.title}&rdquo;
                 </h3>
                 <p className="text-xs text-ink-muted mt-1 inline-flex items-center gap-1">
@@ -1976,12 +2021,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 </p>
               </div>
             ) : swapError ? (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-2xl text-sm text-center">
+              <div className="bg-persimmon-soft/50 border border-persimmon/30 text-ink-900 p-4 rounded-2xl text-sm text-center">
                 <p className="mb-3">{swapError}</p>
                 <button
                   type="button"
                   onClick={() => fetchSwapAlternatives(swapTarget, swapNote)}
-                  className="px-4 py-2 rounded-xl bg-navy-900 text-gold-500 text-xs font-bold uppercase tracking-widest"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-matcha-deep text-white font-mono text-xs font-semibold uppercase tracking-widest hover:bg-matcha-hover transition-colors"
                 >
                   Try Again
                 </button>
@@ -1991,9 +2036,9 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 {swapAlternatives.map((alt, idx) => (
                   <div
                     key={`${alt.title}-${idx}`}
-                    className="rounded-2xl border border-gray-200 hover:border-gold-500 bg-parchment-100/50 p-4 transition-all flex flex-col sm:flex-row gap-4"
+                    className="rounded-2xl border border-leaf-rule hover:border-matcha-deep bg-cream-canvas/60 p-4 transition-all flex flex-col sm:flex-row gap-4"
                   >
-                    <div className="w-full sm:w-32 h-32 sm:h-auto rounded-xl overflow-hidden shrink-0 bg-navy-900 relative">
+                    <div className="w-full sm:w-32 h-32 sm:h-auto rounded-xl overflow-hidden shrink-0 bg-matcha-inset border border-leaf-rule relative">
                       <PlacePhoto
                         photoUrl={alt.photoUrl}
                         alt={alt.title}
@@ -2005,29 +2050,37 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                     <div className="flex-1 flex flex-col justify-between">
                       <div>
                         <div className="flex items-start justify-between gap-2">
-                          <h4 className="font-bold text-navy-900 text-base leading-snug">{alt.title}</h4>
+                          <h4 className="font-sans font-semibold text-ink-900 text-base leading-snug">
+                            {alt.title}
+                          </h4>
                           {typeof alt.rating === 'number' && (
-                            <span className="shrink-0 text-xs font-bold text-gold-600">
-                              ★ {alt.rating.toFixed(1)} {formatRatingCount(alt.userRatingCount)}
+                            <span className="shrink-0 font-mono text-xs font-semibold text-ink-900 inline-flex items-center gap-0.5">
+                              <span className="text-persimmon">★</span>
+                              <span>
+                                {alt.rating.toFixed(1)} {formatRatingCount(alt.userRatingCount)}
+                              </span>
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-gray-500 mt-0.5 mb-2">📍 {alt.location}</p>
-                        <p className="text-sm text-gray-600 leading-relaxed mb-3">{alt.description}</p>
+                        <p className="text-xs text-ink-muted mt-0.5 mb-2 inline-flex items-center gap-1">
+                          <PinIcon className="w-3 h-3 text-matcha-deep shrink-0" />
+                          <span>{alt.location}</span>
+                        </p>
+                        <p className="text-sm text-ink-700 leading-relaxed mb-3">{alt.description}</p>
                       </div>
-                      <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-200/70">
+                      <div className="flex items-center justify-between gap-3 pt-2 border-t border-leaf-rule/70">
                         <a
                           href={getSafeMapsUrl(alt, formData.destination)}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-bold text-navy-700 hover:text-gold-600"
+                          className="min-h-[44px] inline-flex items-center text-xs font-semibold text-matcha-deep hover:text-persimmon transition-colors"
                         >
                           Preview on Maps ↗
                         </a>
                         <button
                           type="button"
                           onClick={() => handleSelectReplacement(alt)}
-                          className="min-h-[40px] px-4 py-2 rounded-xl bg-navy-900 text-gold-500 hover:bg-gold-500 hover:text-navy-900 text-xs font-bold uppercase tracking-widest transition-colors"
+                          className="min-h-[44px] px-5 py-2.5 rounded-full bg-persimmon text-white hover:bg-persimmon-hover font-mono text-xs font-semibold uppercase tracking-wider transition-colors"
                         >
                           Choose This Stop
                         </button>
@@ -2059,7 +2112,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
                     POSTCARD DISPATCH
                   </p>
-                  <h3 data-testid="share-modal-heading" className="text-2xl font-serif text-ink-900 mt-0.5">
+                  <h3 data-testid="share-modal-heading" className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mt-0.5">
                     Share Itinerary
                   </h3>
                 </div>
@@ -2175,7 +2228,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
                   EDIT EDITION
                 </p>
-                <h3 className="text-2xl font-serif text-ink-900 mt-0.5 mb-2">Refine Itinerary</h3>
+                <h3 className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mt-0.5 mb-2">Refine Itinerary</h3>
                 <p className="text-xs text-ink-muted mb-4">
                   Pinned stops stay locked unless you ask to change them.
                 </p>

@@ -1,0 +1,290 @@
+import { AdventureMode, GeneratedResponse, TripFormData } from '../types';
+
+export const SAMPLE_ITINERARY_FORM: TripFormData = {
+  destination: 'Tokyo & Kyoto',
+  legs: [
+    { destination: 'Tokyo', days: 2 },
+    { destination: 'Kyoto', days: 2 },
+  ],
+  startDate: '2026-10-14',
+  endDate: '2026-10-17',
+  travelers: { count: 2, ages: '31, 29' },
+  mode: AdventureMode.MIXED,
+  pace: 'Balanced',
+  budget: 'Mid-Range',
+  preferences: 'Neighborhood kissaten coffee shops, architectural temples, ceramics, izakaya dining',
+};
+
+export const SAMPLE_ITINERARY_RESPONSE: GeneratedResponse = {
+  options: [
+    {
+      tripTitle: 'Tokyo to Kyoto: Cedar Shrines, Matcha Gardens & Alleyway Dining',
+      summary:
+        'A four-day autumn passage pairing Shitamachi wooden lanes and quiet gallery mornings in Tokyo with mossy hillside temple walks and lantern-lit tea rooms in Kyoto.',
+      schedule: [
+        {
+          day: 'Day 1',
+          date: '2026-10-14',
+          mainTransport: 'Ginza & Yamanote Line · 18 min hops',
+          morning: [
+            {
+              title: 'Senso-ji & Nakamise Side Lanes',
+              description:
+                'Arrive just after dawn before tour buses reach the Kaminarimon lantern gate, then wander the quiet artisan backstreets west of the pagoda.',
+              location: 'Asakusa, Tokyo',
+              link: 'https://www.senso-ji.jp/english/',
+              coordinates: { lat: 35.7148, lng: 139.7967 },
+              rating: 4.8,
+              userRatingCount: 68400,
+              verified: true,
+              pinned: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          afternoon: [
+            {
+              title: 'Nezu Museum & Bamboo Courtyard',
+              description:
+                'Kengo Kuma’s slate-bamboo entry gallery opens onto a sunken forest path dotted with stone lanterns and seasonal teahouses.',
+              location: 'Minami-Aoyama, Tokyo',
+              link: 'https://www.nezu-muse.or.jp/en/',
+              coordinates: { lat: 35.6621, lng: 139.717 },
+              rating: 4.7,
+              userRatingCount: 7900,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          evening: [
+            {
+              title: 'Omoide Yokocho Charcoal Yakitori',
+              description:
+                'Slide onto an eight-seat cedar counter for binchotan-grilled skewers and yuzu highballs under warm paper lanterns.',
+              location: 'Shinjuku, Tokyo',
+              link: '',
+              coordinates: { lat: 35.6929, lng: 139.6995 },
+              rating: 4.6,
+              userRatingCount: 15200,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1554797589-7241bb691973?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+        },
+        {
+          day: 'Day 2',
+          date: '2026-10-15',
+          mainTransport: 'Chiyoda Metro & Tokaido Shinkansen → Kyoto',
+          morning: [
+            {
+              title: 'Meiji Jingu Forest Walk & Yanaka Roastery',
+              description:
+                'Step beneath 120,000 evergreens through towering hinoki torii gates, followed by pour-over single-origin filter coffee in cozy Yanaka.',
+              location: 'Shibuya, Tokyo',
+              link: 'https://www.meijijingu.or.jp/en/',
+              coordinates: { lat: 35.6764, lng: 139.6993 },
+              rating: 4.8,
+              userRatingCount: 51200,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1528360983277-13d401cdc186?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          afternoon: [
+            {
+              title: 'Higashiyama Slate Stairs & Ninenzaka',
+              description:
+                'Touch down at Kyoto Station and climb the preserved wooden machiya incline past handmade pottery studios and incense shops.',
+              location: 'Higashiyama, Kyoto',
+              link: '',
+              coordinates: { lat: 34.9977, lng: 135.7808 },
+              rating: 4.9,
+              userRatingCount: 28100,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          evening: [
+            {
+              title: 'Pontocho Riverside Kaiseki',
+              description:
+                'Dine overlooking the Kamo River with seasonal matsutake broth, sesame tofu, and chilled Fushimi sake.',
+              location: 'Nakagyo Ward, Kyoto',
+              link: '',
+              coordinates: { lat: 35.0056, lng: 135.7711 },
+              rating: 4.7,
+              userRatingCount: 6400,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1528164344705-47542687000d?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+        },
+        {
+          day: 'Day 3',
+          date: '2026-10-16',
+          mainTransport: 'Sagano Scenic Rail · Walking Loop',
+          morning: [
+            {
+              title: 'Arashiyama Bamboo & Okochi Sanso Villa',
+              description:
+                'Bypass the busiest central walkway into Okochi Sanso’s cliffside maple garden, ending with ceremonial matcha overlooking the Katsura gorge.',
+              location: 'Arashiyama, Kyoto',
+              link: '',
+              coordinates: { lat: 35.0168, lng: 135.6695 },
+              rating: 4.8,
+              userRatingCount: 14800,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1492571350019-22de08371fd3?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          afternoon: [
+            {
+              title: 'Tenryu-ji Sogenchi Pond Garden',
+              description:
+                'Fourteenth-century Zen landscape architecture framed deliberately against the wooded Arashiyama peaks.',
+              location: 'Saga Tenryuji, Kyoto',
+              link: 'https://www.tenryuji.com/en/',
+              coordinates: { lat: 35.0157, lng: 135.6738 },
+              rating: 4.7,
+              userRatingCount: 19300,
+              verified: true,
+            },
+          ],
+          evening: [
+            {
+              title: 'Gion Shirakawa Lantern Walk',
+              description:
+                'Stroll beside the willow-lined canal as latticed teahouses light up along quiet flagstone lanes.',
+              location: 'Gion, Kyoto',
+              link: '',
+              coordinates: { lat: 35.0049, lng: 135.7747 },
+              rating: 4.8,
+              userRatingCount: 22100,
+              verified: true,
+            },
+          ],
+        },
+        {
+          day: 'Day 4',
+          date: '2026-10-17',
+          mainTransport: 'Keihan Line · Early Temple Express',
+          morning: [
+            {
+              title: 'Fushimi Inari Summit Trail',
+              description:
+                'Climb past the lower crowds to Yotsutsuji viewpoint for sweeping southern Kyoto views framed in vermilion torii gates.',
+              location: 'Fushimi Ward, Kyoto',
+              link: 'https://inari.jp/en/',
+              coordinates: { lat: 34.9671, lng: 135.7727 },
+              rating: 4.9,
+              userRatingCount: 94100,
+              verified: true,
+              photoUrl:
+                'https://images.unsplash.com/photo-1478436127897-769e1b3f0f36?q=80&w=800&auto=format&fit=crop',
+            },
+          ],
+          afternoon: [
+            {
+              title: 'Nishiki Market Tasting & Teramachi Arcades',
+              description:
+                'Sample tamagoyaki, roasted chestnut sweets, and knife-maker workshops before browsing antique bookshops on Teramachi.',
+              location: 'Downtown Kyoto',
+              link: '',
+              coordinates: { lat: 35.005, lng: 135.7649 },
+              rating: 4.6,
+              userRatingCount: 41800,
+              verified: true,
+            },
+          ],
+          evening: [],
+        },
+      ],
+      travelTips: {
+        weatherExpectations:
+          'Crisp 14–21°C days with clear amber light and cool evenings near the river.',
+        whatToPack: [
+          'Slip-on walking shoes',
+          'Light merino overshirt',
+          'Compact rain shell',
+          'Coin pouch',
+          'ICOCA / Suica in Wallet',
+        ],
+        typicalPricing: 'Café breakfast $8–12 · Casual ramen/udon $10–15 · Seated izakaya $40–65 pp',
+        languageAndEtiquette: 'Speak softly on trains; step aside while eating street snacks.',
+        foodAndDrink: 'Seek out Uji hojicha soft serve, yuba tofu, and standing soba bars.',
+        moneySavingTips: 'Book Nozomi Shinkansen smartEX seats 21 days out for discounted fares.',
+      },
+      accommodations: [
+        {
+          name: 'Trunk Hotel Yoyogi Park',
+          type: 'Luxury',
+          description: 'Warm cedar interiors and a serene rooftop plunge pool beside Tokyo’s lush park canopy.',
+          estimatedCost: '$410/night',
+        },
+        {
+          name: 'Ace Hotel Kyoto (Kengo Kuma Wing)',
+          type: 'Mid-Range',
+          description: 'Historic Karasuma brick architecture woven with tatami seating, courtyard greenery, and vinyl lounges.',
+          estimatedCost: '$255/night',
+        },
+        {
+          name: 'Piece Hostel Sanjo',
+          type: 'Budget',
+          description: 'Minimalist concrete design guesthouse minutes from Nishiki Market with standout espresso.',
+          estimatedCost: '$95/night',
+        },
+      ],
+      resources: [
+        { title: 'SmartEX Shinkansen Seat Reservation', source: 'Official', url: 'https://smart-ex.jp/en/' },
+        { title: 'Kyoto Cultural Etiquette Handbook', source: 'Blog', url: 'https://kyoto.travel/en/' },
+      ],
+    },
+    {
+      tripTitle: 'Design & Gastronomy Express: Slow Cafés and Crafts',
+      summary:
+        'An alternate slower-paced edition trading summit climbs for extra ceramic galleries, garden pavilions, and neighborhood listening bars.',
+      schedule: [
+        {
+          day: 'Day 1',
+          date: '2026-10-14',
+          mainTransport: 'Walkable Yamanote & Omotesando',
+          morning: [
+            {
+              title: 'Daikanyama T-Site Books & Espresso',
+              description: 'Browse architecture monographs surrounded by camphor trees.',
+              location: 'Daikanyama, Tokyo',
+              link: '',
+              coordinates: { lat: 35.6486, lng: 139.6997 },
+              rating: 4.7,
+              verified: true,
+            },
+          ],
+          afternoon: [],
+          evening: [],
+        },
+      ],
+      travelTips: {
+        weatherExpectations: 'Mild autumn afternoons around 19°C.',
+        whatToPack: ['Breathable layers', 'Crossbody tote'],
+        typicalPricing: '$120–180 daily',
+        languageAndEtiquette: 'Reserve gallery cafes ahead on weekends.',
+        foodAndDrink: 'Single-origin kissaten toast sets & Uji sencha.',
+        moneySavingTips: 'Use 24-hour Tokyo Metro passes on museum days.',
+      },
+      accommodations: [
+        {
+          name: 'Nohga Hotel Kiyomizu Kyoto',
+          type: 'Mid-Range',
+          description: 'Curated local art, artisan bakery, and rooftop meditation terrace.',
+          estimatedCost: '$220/night',
+        },
+      ],
+      resources: [],
+    },
+  ],
+};
