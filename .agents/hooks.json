@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, os, re, sys; data = json.load(sys.stdin); cmd = data.get('tool_input', {}).get('CommandLine', '') or data.get('tool_input', {}).get('command', ''); blocks = [(r'git\\s+push\\b.*\\bmain\\b', 'Blocked: direct push to main requires CEO approval.'), (r'\\bgh\\s+pr\\s+merge\\b', 'Blocked: merging PRs requires CEO approval.'), (r'\\b(?:firebase|gcloud\\s+run)\\s+deploy\\b', 'Blocked: production deploys require CEO approval.'), (r'\\bgmail(?:_go)?\\b(?:\\s+--?\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+(?:mutate\\s+)?(send|send-draft|send-with-attachment|reply|forward)(?=\\s|$)', 'Blocked: outbound Gmail send/reply/forward requires CEO approval. Save a draft instead.'), (r'\\b(?:gdrive|gdocs|gsheets)\\b(?:\\s+--?\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+(?:mutate\\s+)?(share|empty-trash|delete-doc)(?=\\s|$)', 'Blocked: external sharing or permanent Drive/Docs/Sheets deletion requires CEO approval.'), (r'\\bgsheets\\b(?:\\s+--?\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+(?:mutate\\s+)?delete(?=\\s|$)', 'Blocked: deleting spreadsheets requires CEO approval.')]; [sys.exit(print(msg, file=sys.stderr) or 2) for pat, msg in blocks if re.search(pat, cmd)]; (sys.exit(print('Blocked: live AI smoke-test.py requires --skip-generation or ALLOW_LIVE_AI_SMOKE=1.', file=sys.stderr) or 2) if ('smoke-test.py' in cmd and '--skip-generation' not in cmd and 'ALLOW_LIVE_AI_SMOKE=1' not in cmd and os.environ.get('ALLOW_LIVE_AI_SMOKE') != '1') else None)\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json, subprocess, sys; data = json.load(sys.stdin); path = data.get('tool_input', {}).get('TargetFile', ''); sys.exit(subprocess.run(['npm', 'run', 'lint'], cwd='/home/antigravity/SpeedRacer1/TripGen').returncode if path.endswith(('.ts', '.tsx')) else 0)\""
+          }
+        ]
+      }
+    ]
+  }
+}

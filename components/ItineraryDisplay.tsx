@@ -944,7 +944,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               </div>
 
               {/* Restored Original Circular SVG Icon ActionButtons */}
-              <div className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
+              <div data-testid="itinerary-actions" data-streaming={isStreaming ? 'true' : 'false'} className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
                 <ActionButton
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes charting' : 'Refine itinerary'}
@@ -2063,7 +2063,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           <div className="bg-white p-8 rounded-[2rem] shadow-2xl max-w-md w-full relative">
             {showShareModal ? (
               <>
-                <h3 className="text-2xl font-bold text-navy-900 mb-6 text-center">Share Voyage</h3>
+                <h3 data-testid="share-modal-heading" className="text-2xl font-bold text-navy-900 mb-6 text-center">Share Voyage</h3>
                 {isGeneratingLink ? (
                   <div className="flex flex-col items-center justify-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-500 mb-4"></div>

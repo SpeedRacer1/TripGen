@@ -615,7 +615,7 @@ const App: React.FC = () => {
               {!currentUser ? (
                   <div className="bg-white/80 backdrop-blur-md p-10 rounded-[2.5rem] shadow-xl border border-gray-100 text-center max-w-lg mx-auto transform transition-all hover:scale-105">
                       <div className="w-16 h-16 bg-navy-50 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl shadow-inner">🔒</div>
-                      <h3 className="text-2xl font-bold text-navy-900 mb-3 font-serif">Trip Logs Locked</h3>
+                      <h3 data-testid="saved-trips-locked" className="text-2xl font-bold text-navy-900 mb-3 font-serif">Trip Logs Locked</h3>
                       <p className="text-gray-500 mb-8 px-8 leading-relaxed">You must identify yourself to access your saved trips.</p>
                       <button onClick={() => setView('ACCOUNT')} className="bg-navy-900 text-white px-8 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 transition-all shadow-lg hover:shadow-xl">
                           Login / Register

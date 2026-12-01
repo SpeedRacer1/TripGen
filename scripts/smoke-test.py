@@ -75,7 +75,7 @@ class SmokeRunner:
 
             t0 = time.time()
             resp = page.goto(self.base_url, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_selector("text=Chart Your Course", timeout=15000)
+            page.wait_for_selector('[data-testid="trip-form-heading"]', timeout=15000)
             load_ms = int((time.time() - t0) * 1000)
             self.check("Home loads (HTTP 200)", resp is not None and resp.status == 200, f"{load_ms}ms")
 
@@ -128,7 +128,7 @@ class SmokeRunner:
                     page.wait_for_timeout(3000)
                     page.get_by_role("button", name="My Trips", exact=False).first.click()
                     page.wait_for_timeout(1000)
-                    unlocked = "Trip Logs Locked" not in page.inner_text("body")
+                    unlocked = page.locator('[data-testid="saved-trips-locked"]').count() == 0
                     self.check("Auth login unlocks My Trips", unlocked)
                     page.get_by_role("button", name="Plan", exact=False).first.click()
                 except Exception as e:
@@ -158,11 +158,11 @@ class SmokeRunner:
                     page.wait_for_timeout(300)
 
                     gen_start = time.time()
-                    page.get_by_role("button", name="Chart Voyage", exact=False).first.click(timeout=5000)
+                    page.locator('[data-testid="generate-trip-btn"]').first.click(timeout=5000)
                     page.wait_for_selector(".leaflet-container", timeout=90000)
                     # Wait for streaming to complete so Share & Export are enabled
                     page.wait_for_function(
-                        "() => !document.querySelector('button[title*=\"finishes charting\"]')",
+                        "() => document.querySelector('[data-testid=\"itinerary-actions\"]')?.getAttribute('data-streaming') === 'false'",
                         timeout=60000,
                     )
                     gen_sec = round(time.time() - gen_start, 2)
@@ -182,11 +182,11 @@ class SmokeRunner:
 
                     # Share modal + Escape close
                     page.locator("button:has-text('Share')").first.click(timeout=5000)
-                    page.wait_for_selector("text=Share Voyage", timeout=5000)
+                    page.wait_for_selector('[data-testid="share-modal-heading"]', timeout=5000)
                     page.wait_for_timeout(1500)
                     page.keyboard.press("Escape")
                     page.wait_for_timeout(300)
-                    modal_closed = not page.locator("text=Share Voyage").is_visible()
+                    modal_closed = not page.locator('[data-testid="share-modal-heading"]').is_visible()
                     self.check("Share modal opens & closes on Escape", modal_closed)
 
                     # Excel export
@@ -204,7 +204,7 @@ class SmokeRunner:
             m_ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
             m_page = m_ctx.new_page()
             m_page.goto(self.base_url, wait_until="domcontentloaded", timeout=30000)
-            m_page.wait_for_selector("text=Chart Your Course", timeout=15000)
+            m_page.wait_for_selector('[data-testid="trip-form-heading"]', timeout=15000)
             m_page.wait_for_timeout(400)
             m_info = m_page.evaluate("""() => ({
                 overflow: document.documentElement.scrollWidth > window.innerWidth,

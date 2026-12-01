@@ -440,7 +440,7 @@ export const TripForm: React.FC<TripFormProps> = ({
             <div className="w-56 h-56 bg-gold-500/10 rounded-full blur-3xl absolute -top-10 left-8" />
             <div className="w-56 h-56 bg-blue-400/10 rounded-full blur-3xl absolute -bottom-10 right-8" />
           </div>
-          <h2 className="relative z-10 text-2xl md:text-3xl font-serif font-bold text-white tracking-tight">
+          <h2 data-testid="trip-form-heading" className="relative z-10 text-2xl md:text-3xl font-serif font-bold text-white tracking-tight">
             Chart Your Course
           </h2>
         </div>
@@ -852,6 +852,7 @@ export const TripForm: React.FC<TripFormProps> = ({
           <button
             type="button"
             onClick={validateAndSubmit}
+            data-testid="generate-trip-btn"
             disabled={isLoading}
             className={`w-full min-h-[52px] py-3.5 rounded-xl text-sm font-bold tracking-[0.14em] uppercase shadow-lg transition-all duration-200 ${
               isLoading
