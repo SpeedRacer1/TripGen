@@ -13,6 +13,15 @@ import { swapActivity } from '../services/geminiService';
 import L from 'leaflet';
 import * as XLSX from 'xlsx';
 import { trackEvent } from '../services/analyticsService';
+import { TiltPostcard } from './ds/TiltPostcard';
+import { ShimmerFolio } from './ds/ShimmerFolio';
+import {
+  CheckIcon,
+  CopyIcon,
+  NoteIcon,
+  PinIcon,
+  SunIcon,
+} from './ds/EditorialIcons';
 
 interface ItineraryDisplayProps {
   data: GeneratedResponse;
@@ -401,8 +410,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     }).setView([0, 0], 2);
     mapInstanceRef.current = map;
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 20,
     }).addTo(map);
 
     const allMarkers: L.Layer[] = [];
@@ -809,12 +820,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
       {/* Progressive Streaming Status Banner */}
       {isStreaming && (
         <div className="flex justify-center mb-5 animate-fade-in">
-          <div className="inline-flex items-center gap-2.5 bg-navy-900/95 text-gold-500 px-5 py-2 rounded-full shadow-lg border border-gold-500/30 text-[11px] font-bold uppercase tracking-widest">
-            <span className="inline-block w-3 h-3 rounded-full border-2 border-gold-500 border-t-transparent animate-spin" />
+          <div className="inline-flex items-center gap-2.5 bg-ink-900 text-acid-mint px-5 py-2.5 rounded-full shadow-lg border border-matcha-deep font-mono text-[11px] font-semibold uppercase tracking-widest">
+            <span className="inline-block w-3 h-3 rounded-full border-2 border-persimmon border-t-transparent animate-spin" />
             <span>
               {schedule.length === 0
-                ? 'Charting Day 1...'
-                : `Charting remaining days (${schedule.length} ready)...`}
+                ? 'Composing Day 1...'
+                : `Composing remaining days (${schedule.length} ready)...`}
             </span>
           </div>
         </div>
@@ -822,40 +833,24 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
       <div className="space-y-8 animate-fade-in-up">
         {/* ========================================================= */}
-        {/* 1. EDITORIAL HERO + RESTORED ICON ACTIONS + DOSSIER STRIP */}
+        {/* 1. EDITORIAL COVER HEADER + ACTIONS + DOSSIER STRIP       */}
         {/* ========================================================= */}
         <header
           id="overview"
-          className="relative bg-white rounded-[2rem] border border-parchment-200 shadow-[0_8px_30px_rgba(10,25,47,0.06)] overflow-hidden"
+          className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_12px_36px_-18px_rgba(16,26,18,0.12)] overflow-hidden"
         >
-          {/* Subtle golden compass-arc flourish */}
-          <svg
-            className="absolute -right-12 -top-12 w-72 h-72 text-gold-500/15 pointer-events-none"
-            viewBox="0 0 200 200"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="100" cy="100" r="88" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
-            <circle cx="100" cy="100" r="62" stroke="currentColor" strokeWidth="1" />
-            <path
-              d="M100 10 L108 92 L190 100 L108 108 L100 190 L92 108 L10 100 L92 92 Z"
-              fill="currentColor"
-              opacity="0.35"
-            />
-          </svg>
-
           <div className="relative z-10 p-5 sm:p-8 pb-6 space-y-6">
-            {/* Top Utility Row: Back + Option Switcher + Reset */}
+            {/* Top Utility Row: Back + Edition Switcher + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <button
                   type="button"
                   onClick={onBack}
-                  className="w-9 h-9 rounded-full bg-parchment-100 border border-parchment-200 text-navy-900 hover:border-gold-500 flex items-center justify-center transition-colors"
+                  className="min-w-[44px] min-h-[44px] rounded-full bg-cream-canvas border border-leaf-rule text-ink-900 hover:border-matcha-deep flex items-center justify-center transition-colors"
                   title="Back to Planner"
                   aria-label="Back to Planner"
                 >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                   </svg>
                 </button>
@@ -866,13 +861,13 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       key={idx}
                       type="button"
                       onClick={() => setSelectedOptionIndex(idx)}
-                      className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
+                      className={`whitespace-nowrap min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all ${
                         selectedOptionIndex === idx
-                          ? 'bg-navy-900 text-gold-500 shadow-sm'
-                          : 'bg-parchment-100 text-navy-700 border border-parchment-200 hover:border-navy-900'
+                          ? 'bg-matcha-deep text-white shadow-sm'
+                          : 'bg-cream-canvas text-ink-700 border border-leaf-rule hover:border-matcha-deep'
                       }`}
                     >
-                      Option {idx + 1}
+                      Edition {idx === 0 ? 'I' : 'II'}
                     </button>
                   ))}
 
@@ -881,15 +876,15 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       type="button"
                       onClick={onGenerateOption2}
                       disabled={isStreaming || isGeneratingOption2}
-                      className="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border border-dashed border-gold-500 text-navy-900 bg-parchment-100 hover:bg-gold-500/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      className="whitespace-nowrap min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-persimmon text-ink-900 bg-persimmon-soft/50 hover:bg-persimmon-soft disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                       {isGeneratingOption2 ? (
                         <>
-                          <span className="inline-block w-3 h-3 rounded-full border-2 border-navy-900 border-t-transparent animate-spin" />
-                          Charting Option 2...
+                          <span className="inline-block w-3 h-3 rounded-full border-2 border-persimmon border-t-transparent animate-spin" />
+                          Composing Edition II...
                         </>
                       ) : (
-                        '+ Option 2'
+                        '+ Compare Edition II'
                       )}
                     </button>
                   )}
@@ -899,7 +894,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               <button
                 type="button"
                 onClick={onReset}
-                className="text-[10px] font-bold uppercase tracking-widest text-red-400/70 hover:text-red-600 transition-colors"
+                className="min-h-[44px] px-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-muted hover:text-persimmon transition-colors"
               >
                 Reset Planner
               </button>
@@ -1503,40 +1498,45 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                     </div>
                   )}
                 </>
+              ) : isStreaming ? (
+                <div className="space-y-4">
+                  <ShimmerFolio dayNumber={1} />
+                  <ShimmerFolio dayNumber={2} label="Sequencing neighborhood stops & dining..." />
+                </div>
               ) : (
-                <div className="bg-white border border-parchment-200 rounded-3xl p-10 text-center text-sm text-gray-500">
-                  {isStreaming ? 'Charting your daily itinerary...' : 'No schedule items yet.'}
+                <div className="bg-paper-card border border-leaf-rule rounded-3xl p-10 text-center text-sm text-ink-muted">
+                  No schedule items yet.
                 </div>
               )}
             </div>
 
             {/* RIGHT COLUMN: Live Sticky Leaflet Route Map */}
-            <div id="map" className="lg:col-span-5 lg:sticky lg:top-6 scroll-mt-24">
-              <div className="bg-white border border-parchment-200 rounded-[1.75rem] overflow-hidden shadow-[0_8px_30px_rgba(10,25,47,0.06)] flex flex-col">
-                <div className="px-5 py-3.5 border-b border-parchment-200 flex items-center justify-between gap-2">
+            <div id="map" className="lg:col-span-5 lg:sticky lg:top-20 scroll-mt-24">
+              <div className="bg-paper-card border border-leaf-rule rounded-3xl overflow-hidden shadow-[0_12px_36px_-18px_rgba(16,26,18,0.14)] flex flex-col">
+                <div className="px-5 py-3.5 border-b border-leaf-rule flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: activeDayColor }}
                     />
-                    <span className="text-xs font-bold text-navy-900 truncate">
+                    <span className="font-mono text-xs font-semibold text-ink-900 truncate">
                       {selectedDayIndex === null
-                        ? `Voyage Chart · ${formData.destination}`
-                        : `${activeDay?.day || `Day ${selectedDayIndex + 1}`} Chart${activeDayCity ? ` · ${activeDayCity}` : ''}`}
+                        ? `Route Map · ${formData.destination}`
+                        : `${activeDay?.day || `Day ${selectedDayIndex + 1}`} Route${activeDayCity ? ` · ${activeDayCity}` : ''}`}
                     </span>
                   </div>
-                  <span className="text-[11px] font-semibold text-gray-500 shrink-0">
+                  <span className="font-mono text-[11px] font-medium text-ink-muted shrink-0">
                     {selectedDayIndex === null
                       ? `${schedule.length} days`
                       : `${activeDayStops.length} linked ${activeDayStops.length === 1 ? 'stop' : 'stops'}`}
                   </span>
                 </div>
 
-                <div className="relative w-full h-72 sm:h-80 lg:h-[500px] bg-parchment-100 z-0">
+                <div className="editorial-map relative w-full h-72 sm:h-80 lg:h-[500px] bg-matcha-inset z-0">
                   {isStreaming ? (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 text-gray-500">
-                      <div className="w-8 h-8 rounded-full border-2 border-parchment-200 border-t-gold-500 animate-spin mb-3" />
-                      <p className="text-xs font-bold uppercase tracking-widest text-navy-700">
+                    <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 text-ink-muted">
+                      <div className="w-8 h-8 rounded-full border-2 border-leaf-rule border-t-persimmon animate-spin mb-3" />
+                      <p className="font-mono text-xs font-semibold uppercase tracking-widest text-matcha-deep">
                         Plotting route coordinates...
                       </p>
                     </div>
@@ -1741,12 +1741,12 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         {/* 4. RECOMMENDED STAYS                                      */}
         {/* ========================================================= */}
         {selectedOption.accommodations && selectedOption.accommodations.length > 0 && (
-          <section id="accommodations" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+          <section id="accommodations" className="space-y-4 pt-6 border-t border-leaf-rule scroll-mt-24">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
-                Basecamps
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
+                Where to Stay
               </span>
-              <h2 className="font-serif text-2xl font-bold text-navy-900">Recommended Stays</h2>
+              <h2 className="font-serif text-2xl font-medium text-ink-900">Recommended Stays</h2>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1755,40 +1755,32 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 return (
                   <div
                     key={i}
-                    className={`bg-white p-6 rounded-3xl flex flex-col justify-between transition-all ${
+                    className={`bg-paper-card p-6 rounded-3xl flex flex-col justify-between transition-all ${
                       matchesBudget
-                        ? 'border-2 border-gold-500 shadow-md'
-                        : 'border border-parchment-200 shadow-sm hover:shadow-md'
+                        ? 'border-2 border-matcha-deep shadow-md'
+                        : 'border border-leaf-rule hover:border-matcha-deep/60'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wide ${
-                              acc.type === 'Budget'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : acc.type === 'Luxury'
-                                  ? 'bg-purple-50 text-purple-700'
-                                  : 'bg-blue-50 text-blue-700'
-                            }`}
-                          >
+                          <span className="font-mono text-[10px] px-2.5 py-1 rounded-full font-semibold uppercase tracking-wide bg-acid-mint text-matcha-deep">
                             {acc.type}
                           </span>
                           {matchesBudget && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-parchment-200 text-navy-900 font-bold">
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-persimmon-soft text-persimmon font-semibold">
                               Matches {budgetSymbol}
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-bold text-gold-600 shrink-0">
+                        <span className="font-mono text-xs font-semibold text-ink-900 shrink-0">
                           {acc.estimatedCost}
                         </span>
                       </div>
-                      <h3 className="font-serif font-bold text-lg text-navy-900 mb-2">
+                      <h3 className="font-serif text-xl text-ink-900 mb-2">
                         {acc.name}
                       </h3>
-                      <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
                         {acc.description}
                       </p>
                     </div>
@@ -1796,10 +1788,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       href={`https://www.booking.com/searchresults.html?ss=${encodeURIComponent(acc.name + ' ' + formData.destination)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className={`mt-5 block w-full text-center py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors ${
+                      className={`mt-5 flex items-center justify-center min-h-[44px] w-full text-center py-2.5 rounded-full text-xs font-semibold tracking-wide transition-colors ${
                         matchesBudget
-                          ? 'bg-navy-900 text-gold-500 hover:bg-navy-800'
-                          : 'bg-parchment-100 border border-parchment-200 text-navy-900 hover:bg-navy-900 hover:text-gold-500 hover:border-navy-900'
+                          ? 'bg-persimmon text-white hover:bg-persimmon-hover'
+                          : 'bg-cream-canvas border border-leaf-rule text-ink-900 hover:bg-matcha-deep hover:text-white hover:border-matcha-deep'
                       }`}
                     >
                       Check Availability ↗
@@ -1812,29 +1804,29 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         )}
 
         {/* ========================================================= */}
-        {/* 5. CONDITIONS, CAPTAIN'S NOTES & INTEL (12-Col Bento)     */}
+        {/* 5. BEFORE YOU GO: CONDITIONS, LOCAL NOTES & FURTHER READING */}
         {/* ========================================================= */}
-        <section id="essentials" className="space-y-4 pt-6 border-t border-parchment-200 scroll-mt-24">
+        <section id="essentials" className="space-y-4 pt-6 border-t border-leaf-rule scroll-mt-24">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-widest text-gold-600">
-              Field Briefing
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
+              Before You Go
             </span>
-            <h2 className="font-serif text-2xl font-bold text-navy-900">Essentials &amp; Intel</h2>
+            <h2 className="font-serif text-2xl font-medium text-ink-900">Travel Notes &amp; Guides</h2>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {/* Conditions + Packing Chips */}
-            <div className="lg:col-span-4 bg-white border border-parchment-200 rounded-3xl p-6 space-y-3 shadow-sm">
+            <div className="lg:col-span-4 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-sky-50 flex items-center justify-center text-xl shrink-0">
-                  🌤️
+                <span className="w-10 h-10 rounded-2xl bg-acid-mint text-matcha-deep flex items-center justify-center shrink-0">
+                  <SunIcon className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="font-bold text-sm text-navy-900">Conditions</h3>
-                  <div className="text-xs text-gray-500">Weather &amp; Packing</div>
+                  <h3 className="font-semibold text-sm text-ink-900">Conditions</h3>
+                  <div className="text-xs text-ink-muted">Weather &amp; Packing</div>
                 </div>
               </div>
-              <p className="text-xs sm:text-sm text-gray-600 whitespace-pre-line leading-relaxed">
+              <p className="text-xs sm:text-sm text-ink-700 whitespace-pre-line leading-relaxed">
                 {selectedOption.travelTips?.weatherExpectations}
               </p>
               {selectedOption.travelTips?.whatToPack &&
@@ -1843,7 +1835,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                     {selectedOption.travelTips.whatToPack.slice(0, 6).map((item, idx) => (
                       <span
                         key={`${item}-${idx}`}
-                        className="px-2.5 py-1 rounded-full bg-parchment-100 border border-parchment-200 text-xs font-medium text-navy-900"
+                        className="px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-xs font-medium text-ink-900"
                       >
                         {item}
                       </span>
@@ -1852,53 +1844,53 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 )}
             </div>
 
-            {/* Captain's Notes */}
-            <div className="lg:col-span-5 bg-white border border-parchment-200 rounded-3xl p-6 space-y-3 shadow-sm">
+            {/* Local Notes */}
+            <div className="lg:col-span-5 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-parchment-200 flex items-center justify-center text-xl shrink-0">
-                  💡
+                <span className="w-10 h-10 rounded-2xl bg-persimmon-soft text-persimmon flex items-center justify-center shrink-0">
+                  <NoteIcon className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="font-bold text-sm text-navy-900">Captain&apos;s Notes</h3>
-                  <div className="text-xs text-gray-500">Cost, Etiquette &amp; Food</div>
+                  <h3 className="font-semibold text-sm text-ink-900">Local Notes</h3>
+                  <div className="text-xs text-ink-muted">Cost, Etiquette &amp; Dining</div>
                 </div>
               </div>
-              <div className="space-y-2 text-xs sm:text-sm text-gray-600 leading-relaxed">
+              <div className="space-y-2 text-xs sm:text-sm text-ink-700 leading-relaxed">
                 {selectedOption.travelTips?.typicalPricing && (
                   <p>
-                    <span className="font-bold text-navy-900">Cost:</span>{' '}
+                    <span className="font-semibold text-ink-900">Cost:</span>{' '}
                     {selectedOption.travelTips.typicalPricing}
                   </p>
                 )}
                 {selectedOption.travelTips?.languageAndEtiquette && (
                   <p>
-                    <span className="font-bold text-navy-900">Etiquette:</span>{' '}
+                    <span className="font-semibold text-ink-900">Etiquette:</span>{' '}
                     {selectedOption.travelTips.languageAndEtiquette}
                   </p>
                 )}
                 {selectedOption.travelTips?.foodAndDrink && (
                   <p>
-                    <span className="font-bold text-navy-900">Food:</span>{' '}
+                    <span className="font-semibold text-ink-900">Food:</span>{' '}
                     {selectedOption.travelTips.foodAndDrink}
                   </p>
                 )}
                 {selectedOption.travelTips?.moneySavingTips && (
                   <p>
-                    <span className="font-bold text-navy-900">Tip:</span>{' '}
+                    <span className="font-semibold text-ink-900">Tip:</span>{' '}
                     {selectedOption.travelTips.moneySavingTips}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Dark Navy Intel Card */}
+            {/* Further Reading Card */}
             <div
               id="resources"
-              className="lg:col-span-3 bg-navy-900 text-white rounded-3xl p-6 space-y-3 shadow-md scroll-mt-24"
+              className="lg:col-span-3 bg-ink-900 text-paper-card rounded-3xl p-6 space-y-3 scroll-mt-24"
             >
               <div className="flex items-center justify-between">
-                <h3 className="font-serif font-bold text-lg text-gold-500">Intel</h3>
-                <span className="text-[10px] uppercase tracking-widest text-white/50 font-bold">
+                <h3 className="font-serif text-lg text-acid-mint">Further Reading</h3>
+                <span className="font-mono text-[10px] uppercase tracking-widest text-white/60 font-semibold">
                   Vetted
                 </span>
               </div>
@@ -1912,14 +1904,14 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       rel="noreferrer"
                       className="block p-3 rounded-2xl bg-white/10 hover:bg-white/15 transition-colors"
                     >
-                      <p className="font-bold text-xs leading-snug">{res.title}</p>
-                      <p className="text-[10px] uppercase tracking-wider text-gold-500/80 mt-0.5">
+                      <p className="font-semibold text-xs leading-snug text-white">{res.title}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-acid-mint mt-0.5">
                         {res.source} ↗
                       </p>
                     </a>
                   ))
                 ) : (
-                  <p className="text-xs text-white/60 italic">No external guides attached.</p>
+                  <p className="text-xs text-white/65 italic">No external guides attached.</p>
                 )}
               </div>
             </div>
@@ -1927,29 +1919,30 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         </section>
       </div>
 
-      {/* Surgical Swap Activity Modal */}
+      {/* Alternative Stops Swap Modal */}
       {swapTarget && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-navy-900/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white p-6 md:p-8 rounded-[2rem] shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto relative border border-parchment-200">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-ink-900/65 backdrop-blur-sm animate-fade-in">
+          <div className="bg-paper-card p-6 md:p-8 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[88vh] overflow-y-auto relative border border-leaf-rule">
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
-                <span className="inline-block text-[10px] font-bold uppercase tracking-widest text-gold-600 mb-1">
-                  Surgical Swap • {swapTarget.day.day} ({swapTarget.period})
+                <span className="inline-block font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep mb-1">
+                  Alternative Stops · {swapTarget.day.day} ({swapTarget.period})
                 </span>
-                <h3 className="text-xl md:text-2xl font-serif font-bold text-navy-900">
+                <h3 className="text-xl md:text-2xl font-serif text-ink-900">
                   Replace &ldquo;{swapTarget.activity.title}&rdquo;
                 </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  📍 {swapTarget.activity.location}
+                <p className="text-xs text-ink-muted mt-1 inline-flex items-center gap-1">
+                  <PinIcon className="w-3.5 h-3.5 text-persimmon" />
+                  <span>{swapTarget.activity.location}</span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSwapTarget(null)}
                 aria-label="Close swap modal"
-                className="w-11 h-11 rounded-full bg-gray-100 hover:bg-gray-200 text-navy-900 flex items-center justify-center shrink-0 transition-colors"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-cream-canvas hover:bg-matcha-inset text-ink-900 flex items-center justify-center shrink-0 transition-colors"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -1962,24 +1955,24 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 value={swapNote}
                 onChange={(e) => setSwapNote(e.target.value)}
                 placeholder="Optional preference (e.g. quieter, indoor, great coffee...)"
-                className="flex-1 min-h-[44px] bg-parchment-100 border border-parchment-200 focus:border-gold-500 rounded-xl px-4 py-2.5 text-sm text-navy-900 outline-none"
+                className="flex-1 min-h-[44px] bg-cream-canvas border border-leaf-rule focus:border-matcha-deep rounded-full px-4 py-2.5 text-sm text-ink-900 outline-none"
               />
               <button
                 type="button"
                 disabled={isLoadingSwap}
                 onClick={() => fetchSwapAlternatives(swapTarget, swapNote)}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-navy-900 text-gold-500 text-xs font-bold uppercase tracking-widest hover:bg-navy-800 disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-5 py-2.5 rounded-full bg-persimmon text-white text-xs font-semibold tracking-wide hover:bg-persimmon-hover disabled:opacity-50 transition-colors whitespace-nowrap"
               >
-                {isLoadingSwap ? 'Scouting...' : 'Scout 3 Stops'}
+                {isLoadingSwap ? 'Finding...' : 'Find 3 Alternatives'}
               </button>
             </div>
 
             {/* Results */}
             {isLoadingSwap ? (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <div className="w-10 h-10 rounded-full border-4 border-parchment-200 border-t-gold-500 animate-spin mb-4" />
-                <p className="text-xs font-bold uppercase tracking-widest text-navy-700">
-                  Scouting 3 nearby alternatives...
+                <div className="w-10 h-10 rounded-full border-4 border-leaf-rule border-t-persimmon animate-spin mb-4" />
+                <p className="font-mono text-xs font-semibold uppercase tracking-widest text-matcha-deep">
+                  Finding 3 nearby alternatives...
                 </p>
               </div>
             ) : swapError ? (
@@ -2057,94 +2050,140 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               setShowRefineModal(false);
             }
           }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-navy-900/60 backdrop-blur-sm animate-fade-in-up"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink-900/60 backdrop-blur-sm animate-fade-in-up"
         >
-          <div className="bg-white p-8 rounded-[2rem] shadow-2xl max-w-md w-full relative">
+          <div className="bg-paper-card p-6 sm:p-8 rounded-3xl shadow-2xl max-w-md w-full relative border border-leaf-rule">
             {showShareModal ? (
-              <>
-                <h3 data-testid="share-modal-heading" className="text-2xl font-bold text-navy-900 mb-6 text-center">Share Itinerary</h3>
+              <div className="space-y-5">
+                <div className="text-center">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
+                    POSTCARD DISPATCH
+                  </p>
+                  <h3 data-testid="share-modal-heading" className="text-2xl font-serif text-ink-900 mt-0.5">
+                    Share Itinerary
+                  </h3>
+                </div>
+
+                <TiltPostcard
+                  title={selectedOption.tripTitle}
+                  subtitle={`${schedule.length} days · Curated stops & verified routes`}
+                  routeStamp={formData.destination.toUpperCase()}
+                  metaStamp={`${schedule.length} DAYS`}
+                  imageUrl={uniqueHighlights[0]?.activity?.photoUrl || null}
+                />
+
                 {isGeneratingLink ? (
-                  <div className="flex flex-col items-center justify-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-500 mb-4"></div>
-                    <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">Generating Link...</p>
+                  <div className="flex flex-col items-center justify-center py-4">
+                    <div className="animate-spin rounded-full h-7 w-7 border-2 border-leaf-rule border-t-persimmon mb-3" />
+                    <p className="font-mono text-xs text-ink-muted uppercase tracking-widest">
+                      Preparing dispatch link...
+                    </p>
                   </div>
                 ) : (
                   <>
-                    <div className="bg-gray-100 p-3 rounded-xl text-xs text-gray-500 break-all mb-6 font-mono border border-gray-200">
+                    <div className="bg-cream-canvas p-3 rounded-2xl text-xs text-ink-700 break-all font-mono border border-leaf-rule">
                       {generatedLink}
                     </div>
-                    <div className="flex justify-center gap-6 mb-8">
-                      {/* Copy Link */}
+
+                    <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={copyShareLink}
-                        className="w-16 h-16 rounded-full bg-white flex items-center justify-center hover:scale-110 transition-transform shadow-lg border-2 border-transparent hover:border-gray-100"
-                        title="Copy Link"
+                        aria-label="Copy share link"
+                        className="min-h-[44px] px-4 py-2.5 rounded-full bg-persimmon text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-persimmon-hover transition-colors"
                       >
-                        <svg className="w-7 h-7 text-navy-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-                        </svg>
+                        <CopyIcon className="w-4 h-4" />
+                        Copy Link
                       </button>
 
-                      {/* WhatsApp */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const summaryLines = [
+                            `${selectedOption.tripTitle} (${formData.destination})`,
+                            ...schedule.slice(0, 5).map((d) => {
+                              const lead = d.morning?.[0]?.title || d.afternoon?.[0]?.title || d.evening?.[0]?.title || 'Explore';
+                              return `• ${d.day}: ${lead}`;
+                            }),
+                            '',
+                            generatedLink,
+                          ].join('\n');
+                          navigator.clipboard?.writeText(summaryLines).catch(() => {});
+                          setToastMessage('Editorial summary copied!');
+                          setTimeout(() => setToastMessage(null), 2400);
+                        }}
+                        aria-label="Copy editorial summary"
+                        className="min-h-[44px] px-4 py-2.5 rounded-full bg-matcha-deep text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-matcha-hover transition-colors"
+                      >
+                        <CheckIcon className="w-4 h-4" />
+                        Copy Summary
+                      </button>
+                    </div>
+
+                    <div className="flex justify-center gap-4 pt-1">
                       <button
                         type="button"
                         onClick={shareViaWhatsApp}
-                        className="w-16 h-16 rounded-full bg-white flex items-center justify-center hover:scale-110 transition-transform shadow-lg border-2 border-transparent hover:border-gray-100"
+                        aria-label="Share via WhatsApp"
+                        className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
                         title="Share via WhatsApp"
                       >
-                        <svg className="w-8 h-8 text-[#25D366]" viewBox="0 0 24 24" fill="currentColor">
+                        <svg className="w-6 h-6 text-[#25D366]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                           <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.008-.57-.008-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
                         </svg>
                       </button>
 
-                      {/* Facebook Messenger */}
                       <button
                         type="button"
                         onClick={shareViaMessenger}
-                        className="w-16 h-16 rounded-full bg-white flex items-center justify-center hover:scale-110 transition-transform shadow-lg border-2 border-transparent hover:border-gray-100"
+                        aria-label="Share via Messenger"
+                        className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
                         title="Share via Messenger"
                       >
-                        <svg className="w-8 h-8 text-[#0084FF]" viewBox="0 0 24 24" fill="currentColor">
+                        <svg className="w-6 h-6 text-[#0084FF]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                           <path d="M12 2C6.486 2 2 6.132 2 11.235c0 2.903 1.667 5.503 4.295 7.172.22.14.373.375.373.65v2.175a.69.69 0 001.07.575l2.766-1.758a.986.986 0 01.536-.157c.307.03.62.046.938.046 5.514 0 10-4.133 10-9.235C22 6.132 17.514 2 12 2zm1.26 12.355l-2.455-2.614-4.782 2.62c-.528.29-1.127-.406-.777-.905l5.05-7.203c.27-.384.79-.475 1.166-.204l2.454 1.766 4.67-2.558c.535-.292 1.134.42.775.922l-4.99 6.966a.822.822 0 01-1.11.21z" />
                         </svg>
                       </button>
 
-                      {/* Native Share */}
                       {typeof navigator !== 'undefined' && !!navigator.share && (
                         <button
                           type="button"
                           onClick={shareViaNative}
-                          className="w-16 h-16 rounded-full bg-white flex items-center justify-center hover:scale-110 transition-transform shadow-lg border-2 border-transparent hover:border-gray-100"
+                          aria-label="More share options"
+                          className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
                           title="More Options"
                         >
-                          <svg className="w-7 h-7 text-gray-600" fill="currentColor" viewBox="0 0 24 24">
+                          <svg className="w-5 h-5 text-ink-900" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z" />
                           </svg>
                         </button>
                       )}
                     </div>
+
                     <button
                       type="button"
                       onClick={() => setShowShareModal(false)}
-                      className="w-full text-gray-400 font-bold text-xs uppercase tracking-widest hover:text-navy-900"
+                      className="w-full min-h-[44px] text-ink-muted font-mono text-xs uppercase tracking-widest hover:text-ink-900 transition-colors"
                     >
                       Close
                     </button>
                   </>
                 )}
-              </>
+              </div>
             ) : (
-              <>
-                <h3 className="text-2xl font-bold text-navy-900 mb-2">Refine Course</h3>
-                <p className="text-xs text-gray-500 mb-4">
-                  Pinned stops are kept intact unless you ask to change them.
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
+                  EDIT EDITION
+                </p>
+                <h3 className="text-2xl font-serif text-ink-900 mt-0.5 mb-2">Refine Itinerary</h3>
+                <p className="text-xs text-ink-muted mb-4">
+                  Pinned stops stay locked unless you ask to change them.
                 </p>
                 <textarea
                   value={refineText}
                   onChange={(e) => setRefineText(e.target.value)}
-                  className="w-full bg-gray-50 p-4 rounded-xl text-base mb-4 focus:ring-2 focus:ring-gold-500 outline-none"
-                  placeholder="e.g. Less museums, more hiking..."
+                  className="w-full bg-cream-canvas border border-leaf-rule p-4 rounded-2xl text-base text-ink-900 placeholder:text-ink-muted mb-4 focus:border-matcha-deep focus:bg-white outline-none transition-colors"
+                  placeholder="e.g. Fewer museums, more neighborhood cafés and scenic walks..."
                   rows={4}
                 />
                 <button
@@ -2154,18 +2193,18 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                     setShowRefineModal(false);
                     setRefineText('');
                   }}
-                  className="w-full bg-navy-900 text-white py-4 rounded-xl font-bold uppercase text-xs tracking-widest mb-2"
+                  className="w-full min-h-[48px] bg-persimmon text-white py-3.5 rounded-full font-semibold text-sm hover:bg-persimmon-hover transition-colors mb-2"
                 >
-                  Regenerate
+                  Update Itinerary
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowRefineModal(false)}
-                  className="w-full text-gray-400 font-bold text-xs uppercase tracking-widest hover:text-navy-900"
+                  className="w-full min-h-[44px] text-ink-muted font-mono text-xs uppercase tracking-widest hover:text-ink-900 transition-colors"
                 >
                   Cancel
                 </button>
-              </>
+              </div>
             )}
           </div>
         </div>

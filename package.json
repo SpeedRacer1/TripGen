@@ -1,7 +1,7 @@
 {
-  "name": "navigators-log",
+  "name": "tripgen",
   "version": "1.0.0",
-  "description": "A nautical-themed travel planner",
+  "description": "Modern editorial AI travel itinerary planner",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,6 +15,7 @@
     "@google/genai": "^1.48.0",
     "firebase": "^10.12.2",
     "leaflet": "^1.9.4",
+    "motion": "^14.14.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "xlsx": "^0.18.5"

@@ -18,19 +18,19 @@ const FALLBACK_SLIDES: BackdropSlide[] = [
   },
   {
     url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=2070&auto=format&fit=crop',
-    label: 'Scouting scenic routes & viewpoints',
+    label: 'Curating scenic routes & viewpoints',
   },
   {
     url: 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?q=80&w=2144&auto=format&fit=crop',
-    label: 'Curating local favorites & stays',
+    label: 'Pairing local favorites & stays',
   },
 ];
 
 const LOADING_STAGES = [
-  'Mapping neighborhoods & daily flow',
-  'Scouting verified landmarks & hidden gems',
-  'Matching stays & local dining',
-  'Verifying ratings, photos & map routes',
+  'Mapping neighborhoods & daily cadence',
+  'Selecting verified landmarks & local favorites',
+  'Pairing stays & dining to your pace',
+  'Sequencing routes, ratings & travel times',
 ];
 
 const EXCLUDED_IMAGE_RE =
@@ -296,10 +296,10 @@ export const TripLoadingScreen: React.FC<TripLoadingScreenProps> = ({ formData }
 
           {/* Headline */}
           <div className="space-y-1.5">
-            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-white leading-tight tracking-tight">
+            <h2 className="font-serif text-2xl sm:text-3xl font-medium text-white leading-tight tracking-tight">
               {destinationTitle
-                ? `Crafting your ${destinationTitle} itinerary`
-                : 'Opening your voyage'}
+                ? `Composing your ${destinationTitle} itinerary`
+                : 'Composing your itinerary'}
             </h2>
             <p className="text-xs sm:text-sm text-white/70">
               Building a day-by-day route grounded in verified places, ratings, and travel times.
