@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { GeneratedResponse, TripFormData } from '../types';
 import { TiltPostcard } from './ds/TiltPostcard';
-import { ArrowRightIcon, SparkIcon } from './ds/EditorialIcons';
+import { ArrowRightIcon } from './ds/EditorialIcons';
 import { SPRING_EDITORIAL, SPRING_SNAPPY } from './ds/motion';
 
 interface SharedTripArrivalProps {
@@ -102,7 +102,7 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                 </span>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">
-                TRIPGEN
+                AIRMAIL
               </span>
             </div>
 
@@ -116,7 +116,7 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                   You’ve been sent a trip plan
                 </h2>
                 <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
-                  Explore every day on the interactive map, or remix this route with your own dates and pace.
+                  Explore every stop, neighborhood note, and route on the interactive map.
                 </p>
               </div>
 
@@ -165,8 +165,8 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
               <div className="w-3.5 h-6 rounded-l-full bg-ink-900/20 border-y border-l border-leaf-rule -mr-px" />
             </div>
 
-            {/* Arrival CTAs */}
-            <div className="p-5 sm:p-6 pt-4 bg-cream-canvas/45 space-y-2.5">
+            {/* Single Focused Arrival CTA */}
+            <div className="p-5 sm:p-6 pt-4 bg-cream-canvas/45">
               <motion.button
                 type="button"
                 whileTap={prefersReduced ? undefined : { scale: 0.98 }}
@@ -177,15 +177,6 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                 <span>Open Itinerary</span>
                 <ArrowRightIcon className="w-4 h-4" />
               </motion.button>
-
-              <button
-                type="button"
-                onClick={onRemixTrip}
-                className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <SparkIcon className="w-3.5 h-3.5 text-matcha-deep" />
-                <span>Remix This Route</span>
-              </button>
             </div>
           </motion.div>
         </div>

@@ -186,7 +186,7 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
             subtitle={postcardSubtitle}
             routeStamp={destination.toUpperCase()}
             metaStamp={`${schedule.length} DAYS`}
-            editionLabel="TRIPGEN POSTCARD"
+            editionLabel="POSTCARD"
             imageUrl={heroPhotoUrl || null}
           />
 
@@ -227,11 +227,6 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Monospace Link Readout */}
-              <div className="bg-paper-card px-3.5 py-2.5 rounded-2xl text-[11px] text-ink-700 font-mono border border-leaf-rule truncate select-all">
-                {generatedLink}
-              </div>
-
               {/* Primary Copy Actions */}
               <div className="grid grid-cols-2 gap-2.5">
                 <motion.button
@@ -270,26 +265,25 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
                     onClick={handleWhatsApp}
                     aria-label="Share via WhatsApp"
                     title="WhatsApp"
-                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center transition-colors"
                   >
-                    <span className="w-2 h-2 rounded-full bg-[#25D366]" aria-hidden="true" />
                     WhatsApp
                   </button>
                   <button
                     type="button"
                     onClick={handleSms}
                     aria-label="Share via Messages"
-                    title="Messages / SMS"
-                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    title="Messages"
+                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center transition-colors"
                   >
-                    SMS
+                    Messages
                   </button>
                   <button
                     type="button"
                     onClick={handleEmail}
                     aria-label="Share via Email"
                     title="Email"
-                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[11px] font-semibold inline-flex items-center transition-colors"
                   >
                     Email
                   </button>
