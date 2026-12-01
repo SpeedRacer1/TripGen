@@ -876,9 +876,17 @@ const App: React.FC = () => {
         {view === 'ACCOUNT' && (
           <ProfileView
             currentUser={currentUser}
+            savedTrips={savedTrips}
             savedTripsCount={savedTrips.length}
             journalsCount={journals.length}
             memoriesCount={journals.reduce((sum, j) => sum + j.entries.length, 0)}
+            onOpenTrip={(trip) => {
+              setFormData(trip.formData);
+              setItinerary(trip.response);
+              setActiveSavedTripId(trip.id);
+              setView('HOME');
+            }}
+            onPlanNew={() => setView('HOME')}
             authInput={authInput}
             setAuthInput={setAuthInput}
             authError={authError}
