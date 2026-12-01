@@ -1,4 +1,4 @@
-import { AdventureMode, GeneratedResponse, TripFormData } from '../types';
+import { AdventureMode, GeneratedResponse, SavedTrip, TripFormData } from '../types';
 
 export const SAMPLE_ITINERARY_FORM: TripFormData = {
   destination: 'Tokyo & Kyoto',
@@ -292,3 +292,73 @@ export const SAMPLE_ITINERARY_RESPONSE: GeneratedResponse = {
     },
   ],
 };
+
+export const SAMPLE_SAVED_TRIPS: SavedTrip[] = [
+  {
+    id: 'sample-tokyo-kyoto',
+    timestamp: Date.now(),
+    formData: {
+      ...SAMPLE_ITINERARY_FORM,
+      startDate: '2026-12-08',
+      endDate: '2026-12-15',
+    },
+    response: SAMPLE_ITINERARY_RESPONSE,
+  },
+  {
+    id: 'sample-barcelona',
+    timestamp: Date.now() - 86400000,
+    formData: {
+      destination: 'Barcelona',
+      startDate: '2026-12-12',
+      endDate: '2026-12-15',
+      travelers: { count: 4, ages: '38, 36, 9, 6' },
+      mode: AdventureMode.FAMILY,
+      pace: 'Balanced',
+      budget: 'Mid-Range',
+      preferences: 'Architecture, beaches, vegetarian tapas',
+    },
+    response: {
+      options: [
+        {
+          ...SAMPLE_ITINERARY_RESPONSE.options[0],
+          tripTitle: 'Barcelona Family Adventure: Peaks, Beaches & Vegetarian Feasts',
+          schedule: SAMPLE_ITINERARY_RESPONSE.options[0].schedule.map((d) => ({
+            ...d,
+            morning: d.morning.map((a) => ({ ...a, photoUrl: undefined })),
+            afternoon: d.afternoon.map((a) => ({ ...a, photoUrl: undefined })),
+            evening: d.evening.map((a) => ({ ...a, photoUrl: undefined })),
+          })),
+        },
+      ],
+    },
+  },
+  {
+    id: 'sample-honshu-past',
+    timestamp: Date.now() - 172800000,
+    formData: {
+      destination: 'Japan',
+      startDate: '2026-03-14',
+      endDate: '2026-03-21',
+      travelers: { count: 2, ages: '31, 29' },
+      mode: AdventureMode.MIXED,
+      pace: 'Balanced',
+      budget: 'Mid-Range',
+      preferences: 'Mountain trails, hot springs, historic castles',
+    },
+    response: {
+      options: [
+        {
+          ...SAMPLE_ITINERARY_RESPONSE.options[0],
+          tripTitle: 'Volcanoes, Snow Monkeys and Ninjas: The Central Honshu Circuit',
+          schedule: SAMPLE_ITINERARY_RESPONSE.options[0].schedule.map((d) => ({
+            ...d,
+            morning: d.morning.map((a) => ({ ...a, photoUrl: undefined })),
+            afternoon: d.afternoon.map((a) => ({ ...a, photoUrl: undefined })),
+            evening: d.evening.map((a) => ({ ...a, photoUrl: undefined })),
+          })),
+        },
+      ],
+    },
+  },
+];
+
