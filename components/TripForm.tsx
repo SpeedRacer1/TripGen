@@ -489,14 +489,58 @@ export const TripForm: React.FC<TripFormProps> = ({
     .filter(Boolean);
 
   const prefersReduced = useReducedMotion();
-  const liveRouteLabel = isMultiCity
-    ? computedLegs
-        .map((l) => l.destination.trim().toUpperCase())
-        .filter(Boolean)
-        .join(' → ') || 'MULTI-CITY ROUTE'
-    : formData.destination.trim()
-      ? formData.destination.trim().toUpperCase()
-      : 'OPEN DESTINATION';
+
+  const CITY_IATA: Record<string, string> = {
+    tokyo: 'TYO',
+    kyoto: 'KYO',
+    osaka: 'OSA',
+    lisbon: 'LIS',
+    porto: 'OPO',
+    rome: 'ROM',
+    london: 'LON',
+    amalfi: 'NAP',
+    'amalfi coast': 'NAP',
+    paris: 'PAR',
+    banff: 'YYC',
+    'banff national park': 'YYC',
+    newyork: 'NYC',
+    'new york': 'NYC',
+    barcelona: 'BCN',
+    madrid: 'MAD',
+    florence: 'FLR',
+    venice: 'VCE',
+    seoul: 'SEL',
+    bali: 'DPS',
+    sydney: 'SYD',
+  };
+
+  const toIata = (raw: string, fallback: string): string => {
+    const clean = raw.trim().toLowerCase();
+    if (!clean) return fallback;
+    if (CITY_IATA[clean]) return CITY_IATA[clean];
+    const letters = clean.replace(/[^a-z]/g, '');
+    return (letters.slice(0, 3) || fallback).toUpperCase();
+  };
+
+  const routeOrigin = isMultiCity
+    ? {
+        code: toIata(computedLegs[0]?.destination || '', 'LEG 1'),
+        name: computedLegs[0]?.destination.trim() || 'First City',
+      }
+    : {
+        code: 'HOME',
+        name: 'Departure',
+      };
+
+  const routeDest = isMultiCity
+    ? {
+        code: toIata(computedLegs[computedLegs.length - 1]?.destination || '', 'NEXT'),
+        name: computedLegs[computedLegs.length - 1]?.destination.trim() || 'Next City',
+      }
+    : {
+        code: toIata(formData.destination, 'ANY'),
+        name: formData.destination.trim() || 'Open Destination',
+      };
 
   const featuredDispatch = CURATED_DISPATCHES[0];
   const secondaryDispatches = CURATED_DISPATCHES.slice(1);
@@ -506,7 +550,6 @@ export const TripForm: React.FC<TripFormProps> = ({
       {/* Left Column: Editorial Masthead & Asymmetric Magazine Dispatch Spread */}
       <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
         <div className="space-y-3">
-          {/* Naked typographic dateline (zero AI pill-with-dot cliché) */}
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-matcha-deep font-semibold flex items-center gap-2">
             <span>TRIPGEN ATELIER</span>
             <span className="text-persimmon font-bold">/</span>
@@ -539,7 +582,7 @@ export const TripForm: React.FC<TripFormProps> = ({
             </span>
           </div>
 
-          {/* Featured Cover (Full Width on Desktop, Lead Card on Mobile) */}
+          {/* Featured Cover */}
           <button
             type="button"
             onClick={() => handleExampleClick(featuredDispatch.destination)}
@@ -635,58 +678,110 @@ export const TripForm: React.FC<TripFormProps> = ({
         </div>
       </div>
 
-      {/* Right Column: Tactile Boarding Pass / Travel Dossier Folio */}
+      {/* Right Column: Iconic Luxury Boarding Pass */}
       <div className="lg:col-span-7">
-        <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_24px_56px_-28px_rgba(16,26,18,0.18)] overflow-hidden">
-          {/* Live Matcha Boarding Pass Header (Reacts Live to Your Trip!) */}
-          <div className="bg-matcha-deep text-white px-5 sm:px-7 pt-5 pb-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-acid-mint/90">
-                  <span>BOARDING PASS</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {totalSelectedDays > 0 ? `${totalSelectedDays} DAYS` : 'FLEXIBLE'} · {selectedPace.toUpperCase()} · {BUDGET_SYMBOLS[selectedBudget]}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 mt-1.5">
-                  <span className="w-2 h-2 rounded-full bg-persimmon shrink-0" />
-                  <p className="font-mono text-sm sm:text-base font-semibold tracking-wide text-white truncate">
-                    {liveRouteLabel}
-                  </p>
-                </div>
+        <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_28px_60px_-30px_rgba(16,26,18,0.22)] overflow-hidden">
+          {/* 1. Deep Matcha Airline Band */}
+          <div className="bg-matcha-deep text-white px-5 sm:px-7 py-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <svg className="w-4 h-4 text-acid-mint shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" />
+              </svg>
+              <span className="font-mono text-[11px] uppercase tracking-[0.18em] font-semibold text-white truncate">
+                TRIPGEN · BOARDING PASS
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold text-white bg-white/12 hover:bg-white/20 border border-white/20 transition-colors inline-flex items-center gap-1.5 shrink-0"
+            >
+              <UploadIcon className="w-3.5 h-3.5 text-acid-mint" />
+              Import booking
+            </button>
+          </div>
+
+          {/* 2. Live IATA Route Header + 4-Column Boarding Metadata Strip */}
+          <div className="px-5 sm:px-7 pt-5 pb-4 bg-cream-canvas/45 border-b border-leaf-rule space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              {/* Origin Code */}
+              <div className="min-w-0">
+                <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-ink-900 leading-none">
+                  {routeOrigin.code}
+                </p>
+                <p className="text-xs text-ink-muted mt-1 truncate max-w-[110px] sm:max-w-[150px]">
+                  {routeOrigin.name}
+                </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowImportModal(true)}
-                className="min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold text-white bg-white/12 hover:bg-white/20 border border-white/20 backdrop-blur-sm transition-colors inline-flex items-center gap-1.5 shrink-0"
-              >
-                <UploadIcon className="w-3.5 h-3.5 text-acid-mint" />
-                Import booking
-              </button>
+              {/* Animated Flight Arc Track */}
+              <div className="flex-1 flex items-center gap-2 px-1 sm:px-3 min-w-[80px]" aria-hidden="true">
+                <span className="w-2 h-2 rounded-full border-2 border-matcha-deep bg-paper-card shrink-0" />
+                <div className="flex-1 border-t border-dashed border-leaf-rule relative flex items-center justify-center">
+                  <span className="bg-cream-canvas px-1.5 text-persimmon">
+                    <svg className="w-4 h-4 rotate-90" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" />
+                    </svg>
+                  </span>
+                </div>
+                <span className="w-2 h-2 rounded-full bg-persimmon shrink-0" />
+              </div>
+
+              {/* Destination Code */}
+              <div className="text-right min-w-0">
+                <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-matcha-deep leading-none">
+                  {routeDest.code}
+                </p>
+                <p className="text-xs text-ink-muted mt-1 truncate max-w-[120px] sm:max-w-[170px]">
+                  {routeDest.name}
+                </p>
+              </div>
+            </div>
+
+            {/* Crisp 4-Column Ticket Metadata Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-leaf-rule/80">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">DATES</p>
+                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5 truncate">
+                  {formData.startDate && formData.endDate
+                    ? `${formatShortDate(formData.startDate)}–${formatShortDate(formData.endDate)}`
+                    : 'FLEXIBLE'}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">DURATION</p>
+                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5">
+                  {totalSelectedDays > 0 ? `${totalSelectedDays} DAYS` : 'OPEN'}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">PASSENGERS</p>
+                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5">
+                  0{formData.travelers.count} PAX
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">CLASS</p>
+                <p className="font-mono text-xs font-semibold text-matcha-deep mt-0.5">
+                  {selectedPace.toUpperCase()} · {BUDGET_SYMBOLS[selectedBudget]}
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* Perforated Ticket-Stub Tear Line with Semicircular Paper Notches */}
-          <div className="relative flex items-center bg-paper-card" aria-hidden="true">
-            <span className="w-4 h-7 -ml-2 rounded-r-full bg-cream-canvas border-r border-y border-leaf-rule shrink-0" />
-            <div className="flex-1 border-t-2 border-dashed border-leaf-rule/90 mx-2" />
-            <span className="w-4 h-7 -mr-2 rounded-l-full bg-cream-canvas border-l border-y border-leaf-rule shrink-0" />
-          </div>
-
-          {/* Dossier Body */}
-          <div className="px-5 sm:px-7 pt-3 pb-6 space-y-4">
-            {/* Destination — Oversized Editorial Serif Title Input */}
-            <div className="space-y-2">
+          {/* 3. Interactive Composer Fields */}
+          <div className="px-5 sm:px-7 py-4 space-y-3.5">
+            {/* Destination */}
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+                <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Destination
                 </label>
                 <button
                   type="button"
                   onClick={handleAddCityLeg}
-                  className="min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold text-matcha-deep bg-acid-mint/70 hover:bg-acid-mint transition-colors inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3 py-1 rounded-full text-xs font-semibold text-matcha-deep bg-acid-mint/70 hover:bg-acid-mint transition-colors inline-flex items-center gap-1"
                 >
                   <span aria-hidden="true">+</span>
                   {isMultiCity ? 'Add stop' : 'Add city'}
@@ -703,11 +798,11 @@ export const TripForm: React.FC<TripFormProps> = ({
                 >
                   <div className="relative flex items-center">
                     <div
-                      className={`pl-4 pr-2.5 pointer-events-none ${
+                      className={`pl-3.5 pr-2 pointer-events-none ${
                         errors.destination ? 'text-persimmon' : 'text-matcha-deep'
                       }`}
                     >
-                      <PinIcon className="w-5 h-5" />
+                      <PinIcon className="w-4 h-4" />
                     </div>
                     <input
                       type="text"
@@ -715,14 +810,14 @@ export const TripForm: React.FC<TripFormProps> = ({
                       onChange={(e) => handleChange('destination', e.target.value)}
                       placeholder="Where to? e.g. Kyoto, Lisbon & Porto..."
                       aria-label="Destination"
-                      className="w-full min-h-[54px] bg-transparent font-serif text-xl sm:text-2xl text-ink-900 py-3 pr-12 outline-none placeholder:font-sans placeholder:text-base placeholder:text-ink-muted"
+                      className="w-full min-h-[48px] bg-transparent font-serif text-xl text-ink-900 py-2.5 pr-12 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-ink-muted"
                     />
                     {formData.destination && (
                       <button
                         type="button"
                         onClick={() => handleChange('destination', '')}
                         aria-label="Clear destination"
-                        className="absolute right-1.5 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-muted hover:text-ink-900 hover:bg-matcha-inset transition-colors"
+                        className="absolute right-1 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-muted hover:text-ink-900 hover:bg-matcha-inset transition-colors"
                       >
                         <CloseIcon className="w-4 h-4" />
                       </button>
@@ -730,13 +825,13 @@ export const TripForm: React.FC<TripFormProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-leaf-rule bg-cream-canvas/60 p-3 space-y-2.5">
+                <div className="rounded-2xl border border-leaf-rule bg-cream-canvas/60 p-2.5 space-y-2">
                   {computedLegs.map((leg, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center gap-2.5 bg-paper-card rounded-xl px-3 py-2 border border-leaf-rule"
+                      className="flex items-center gap-2.5 bg-paper-card rounded-xl px-3 py-1.5 border border-leaf-rule"
                     >
-                      <span className="w-7 h-7 rounded-full bg-matcha-deep text-white font-mono text-xs font-semibold flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-matcha-deep text-white font-mono text-[11px] font-semibold flex items-center justify-center shrink-0">
                         {idx + 1}
                       </span>
 
@@ -747,10 +842,10 @@ export const TripForm: React.FC<TripFormProps> = ({
                           onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
                           placeholder={idx === 0 ? 'First city (e.g. Rome)' : 'Next city (e.g. London)'}
                           aria-label={`Stop ${idx + 1} city`}
-                          className="w-full min-h-[40px] bg-transparent font-serif text-lg text-ink-900 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-ink-muted"
+                          className="w-full min-h-[38px] bg-transparent font-serif text-lg text-ink-900 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-ink-muted"
                         />
                         {leg.startDate && leg.endDate && (
-                          <span className="block font-mono text-[11px] text-ink-muted leading-tight">
+                          <span className="block font-mono text-[10px] text-ink-muted leading-tight">
                             {leg.startDate === leg.endDate
                               ? formatShortDate(leg.startDate)
                               : `${formatShortDate(leg.startDate)} – ${formatShortDate(leg.endDate)}`}
@@ -811,7 +906,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                   )}
 
                   {computedLegs.length >= 3 && totalSelectedDays >= computedLegs.length && (
-                    <div className="flex items-center justify-between px-1 pt-1">
+                    <div className="flex items-center justify-between px-1 pt-0.5">
                       <span className="font-mono text-[11px] text-ink-muted">
                         Locked to {totalSelectedDays} days total
                       </span>
@@ -868,8 +963,8 @@ export const TripForm: React.FC<TripFormProps> = ({
             )}
 
             {/* When */}
-            <div className="space-y-1.5">
-              <label className="block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+            <div className="space-y-1">
+              <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                 When
               </label>
               <DateRangePicker
@@ -880,10 +975,10 @@ export const TripForm: React.FC<TripFormProps> = ({
               />
             </div>
 
-            {/* Rhythm & Budget (Spring-Gliding Leica Dials via layoutId) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+            {/* Rhythm & Budget (Spring-Gliding Leica Dials) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1">
+                <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Rhythm
                 </label>
                 <div
@@ -918,8 +1013,8 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+              <div className="space-y-1">
+                <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Budget
                 </label>
                 <div
@@ -957,10 +1052,10 @@ export const TripForm: React.FC<TripFormProps> = ({
               </div>
             </div>
 
-            {/* Who's Going */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {/* Travelers + Ages */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <label className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+                <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Travelers
                 </label>
                 <div className="flex items-center gap-1.5 bg-matcha-inset rounded-full p-0.5 border border-leaf-rule">
@@ -988,7 +1083,7 @@ export const TripForm: React.FC<TripFormProps> = ({
 
               {formData.travelers.count > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
                     Ages
                   </span>
                   {Array.from({ length: formData.travelers.count }).map((_, idx) => (
@@ -1017,45 +1112,81 @@ export const TripForm: React.FC<TripFormProps> = ({
             </div>
 
             {/* Travel Notes */}
-            <div className="space-y-1.5">
-              <label className="block font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+            <div className="space-y-1">
+              <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                 Travel Notes
               </label>
               <textarea
                 value={formData.preferences}
                 onChange={(e) => handleChange('preferences', e.target.value)}
                 placeholder="Neighborhood vibes, dietary notes, rail vs. flights, or places you can't miss..."
-                rows={2}
+                rows={1}
                 className="w-full bg-cream-canvas/60 border border-leaf-rule focus:border-matcha-deep focus:bg-white rounded-2xl px-4 py-2.5 text-sm text-ink-900 placeholder:text-ink-muted resize-none outline-none transition-colors"
               />
             </div>
+          </div>
 
-            {/* Primary Magnetic CTA */}
-            <div className="pt-1">
-              <MagneticCTA
-                variant="persimmon"
-                size="lg"
-                onClick={validateAndSubmit}
-                disabled={isLoading}
-                dataTestId="generate-trip-btn"
-                className="w-full"
-              >
-                {isLoading ? (
-                  <span className="flex items-center justify-center gap-2.5">
-                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                    </svg>
-                    Composing Itinerary...
-                  </span>
-                ) : (
-                  <>
-                    <span>Generate Itinerary</span>
-                    <ArrowRightIcon className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                  </>
-                )}
-              </MagneticCTA>
+          {/* 4. Authentic Perforated Tear-Off Line (Separating Main Ticket from Barcode & Boarding Stub) */}
+          <div className="relative flex items-center bg-paper-card" aria-hidden="true">
+            <span className="w-4 h-7 -ml-2 rounded-r-full bg-cream-canvas border-r border-y border-leaf-rule shrink-0" />
+            <div className="flex-1 border-t-2 border-dashed border-leaf-rule mx-2" />
+            <span className="w-4 h-7 -mr-2 rounded-l-full bg-cream-canvas border-l border-y border-leaf-rule shrink-0" />
+          </div>
+
+          {/* 5. Detachable Boarding Stub: Vector Barcode + Persimmon CTA */}
+          <div className="px-5 sm:px-7 py-4 bg-cream-canvas/35 flex flex-col sm:flex-row items-center justify-between gap-4">
+            {/* Authentic Vector Barcode & Gate Stamp */}
+            <div className="hidden sm:flex items-center gap-3 shrink-0" aria-hidden="true">
+              <svg className="h-10 w-24 text-ink-900/85" viewBox="0 0 96 40" fill="currentColor">
+                <rect x="0" y="0" width="3" height="40" />
+                <rect x="5" y="0" width="1.5" height="40" />
+                <rect x="9" y="0" width="4" height="40" />
+                <rect x="16" y="0" width="2" height="40" />
+                <rect x="20" y="0" width="1.5" height="40" />
+                <rect x="24" y="0" width="3.5" height="40" />
+                <rect x="30" y="0" width="1.5" height="40" />
+                <rect x="34" y="0" width="2" height="40" />
+                <rect x="39" y="0" width="4.5" height="40" />
+                <rect x="46" y="0" width="1.5" height="40" />
+                <rect x="50" y="0" width="3" height="40" />
+                <rect x="55" y="0" width="2" height="40" />
+                <rect x="60" y="0" width="1.5" height="40" />
+                <rect x="64" y="0" width="4" height="40" />
+                <rect x="71" y="0" width="2" height="40" />
+                <rect x="76" y="0" width="1.5" height="40" />
+                <rect x="80" y="0" width="3.5" height="40" />
+                <rect x="86" y="0" width="1.5" height="40" />
+                <rect x="90" y="0" width="4" height="40" />
+              </svg>
+              <div className="font-mono text-[10px] leading-snug text-ink-muted">
+                <p className="text-ink-900 font-semibold">GATE TG-01</p>
+                <p>SEQ 001 · AI</p>
+              </div>
             </div>
+
+            <MagneticCTA
+              variant="persimmon"
+              size="lg"
+              onClick={validateAndSubmit}
+              disabled={isLoading}
+              dataTestId="generate-trip-btn"
+              className="w-full sm:flex-1"
+            >
+              {isLoading ? (
+                <span className="flex items-center justify-center gap-2.5">
+                  <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  Composing Itinerary...
+                </span>
+              ) : (
+                <>
+                  <span>Generate Itinerary</span>
+                  <ArrowRightIcon className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                </>
+              )}
+            </MagneticCTA>
           </div>
         </div>
       </div>
