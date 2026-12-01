@@ -12,6 +12,7 @@ import {
 import { swapActivity } from '../services/geminiService';
 import L from 'leaflet';
 import * as XLSX from 'xlsx';
+import { trackEvent } from '../services/analyticsService';
 
 interface ItineraryDisplayProps {
   data: GeneratedResponse;
@@ -705,6 +706,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
       XLSX.utils.book_append_sheet(wb, ws, `Option ${idx + 1}`);
     });
     XLSX.writeFile(wb, `${selectedOption.tripTitle.substring(0, 20)}_Plan.xlsx`);
+    trackEvent('trip_exported');
     setToastMessage('Excel file downloaded');
   };
 

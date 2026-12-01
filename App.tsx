@@ -6,6 +6,7 @@ import { JournalComponent } from './components/JournalComponent';
 import { TripLoadingScreen } from './components/TripLoadingScreen';
 import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal, ActivityDetail, ActivityPeriod } from './types';
 import { generateItinerary, generateItineraryStream } from './services/geminiService';
+import { trackEvent } from './services/analyticsService';
 import { auth, db, isFirebaseConfigured } from './firebaseConfig';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
@@ -123,6 +124,7 @@ const App: React.FC = () => {
               setItinerary(data.response);
               setIsSharedView(true);
               setActiveSavedTripId(null);
+              trackEvent('shared_trip_viewed');
             } else {
               setError("Trip not found.");
             }
@@ -152,6 +154,7 @@ const App: React.FC = () => {
               setItinerary(res);
               setIsSharedView(true);
               setActiveSavedTripId(null);
+              trackEvent('shared_trip_viewed');
             } catch (err) {
               setError("Could not load shared trip.");
             } finally {
@@ -184,6 +187,7 @@ const App: React.FC = () => {
     setAuthLoading(true);
     try {
       await auth.signInWithEmailAndPassword(authInput.email, authInput.password);
+      trackEvent('auth_completed', { method: 'email', mode: 'login' });
       setView('HOME');
     } catch (error: any) { 
       console.error("Login Error:", error);
@@ -203,6 +207,7 @@ const App: React.FC = () => {
       if (cred.user) {
         await ensureUserProfile(cred.user.uid, cred.user.email);
       }
+      trackEvent('auth_completed', { method: 'email', mode: 'register' });
       setView('HOME');
     } catch (error: any) { 
       console.error("Register Error:", error);
@@ -218,6 +223,10 @@ const App: React.FC = () => {
       const result = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
       if (!result.user) throw new Error("No user returned from Google login.");
       await ensureUserProfile(result.user.uid, result.user.email);
+      trackEvent('auth_completed', {
+        method: 'google',
+        mode: result.additionalUserInfo?.isNewUser ? 'register' : 'login',
+      });
       setView('HOME');
     } catch (e: any) { 
         console.error("Google Login Error:", e);
@@ -244,6 +253,17 @@ const App: React.FC = () => {
     }
   };
 
+  const computeDayCount = (data: TripFormData): number => {
+    if (data.startDate && data.endDate) {
+      const start = new Date(`${data.startDate}T00:00:00Z`).getTime();
+      const end = new Date(`${data.endDate}T00:00:00Z`).getTime();
+      if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+        return Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+      }
+    }
+    return 0;
+  };
+
   const handleFormSubmit = async (refinement?: string) => {
     setIsLoading(true);
     setIsStreaming(true);
@@ -251,6 +271,15 @@ const App: React.FC = () => {
     setActiveSavedTripId(null);
     setIsSharedView(false); // Reset shared view if creating new
     const prevItinerarySnapshot = refinement && itinerary ? itinerary : undefined;
+    const dayCount = computeDayCount(formData);
+    const startMs = Date.now();
+    trackEvent('trip_generation_started', {
+      mode: formData.mode,
+      pace: formData.pace || 'Balanced',
+      budget: formData.budget || 'Mid-Range',
+      day_count: dayCount,
+      traveler_count: formData.travelers?.count ?? 1,
+    });
     try {
       let receivedFirstChunk = false;
       const finalOption = await generateItineraryStream(
@@ -269,7 +298,15 @@ const App: React.FC = () => {
         }
       );
       setItinerary({ options: [finalOption] });
+      trackEvent('trip_generation_completed', {
+        latency_ms: Date.now() - startMs,
+        day_count: finalOption.schedule?.length ?? dayCount,
+        is_signed_in: Boolean(currentUser),
+      });
     } catch (err: any) {
+      trackEvent('trip_generation_failed', {
+        error_type: err?.code || err?.name || 'unknown_error',
+      });
       setError(err?.message || "Failed to generate itinerary.");
     } finally {
       setIsLoading(false);
@@ -303,6 +340,7 @@ const App: React.FC = () => {
       setItinerary((prev) => ({
         options: [prev?.options[0] ?? option1, finalOption2],
       }));
+      trackEvent('itinerary_option2_generated');
     } catch (err: any) {
       showToast(err?.message || "Could not generate Option 2.");
     } finally {
@@ -386,6 +424,7 @@ const App: React.FC = () => {
     setActiveSavedTripId(newTrip.id);
     try { 
         await saveUserTrip(currentUser.uid, newTrip);
+        trackEvent('trip_saved');
         showToast("Trip saved to your profile.");
     } catch (e) { 
         console.error("Failed to save trip:", e);
@@ -472,6 +511,7 @@ const App: React.FC = () => {
         response: itinerary,
         createdAt: Date.now()
       });
+      trackEvent('trip_shared');
       return `${baseUrl}#trip=${docRef.id}`;
     } catch (e: any) {
       // Suppress permission-denied warnings to avoid user confusion
@@ -483,6 +523,7 @@ const App: React.FC = () => {
       const jsonStr = JSON.stringify(formData);
       const bytes = new TextEncoder().encode(jsonStr);
       const binString = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join("");
+      trackEvent('trip_shared');
       return `${baseUrl}#share=${btoa(binString)}`;
     }
   };
