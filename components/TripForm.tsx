@@ -22,6 +22,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { SPRING_SNAPPY } from './ds/motion';
 import { MagneticCTA } from './ds/MagneticCTA';
 import { LiquidSplitSlider } from './ds/LiquidSplitSlider';
+import { PassportStampGrid } from './ds/PassportStamps';
 import {
   ArrowRightIcon,
   CloseIcon,
@@ -36,52 +37,6 @@ interface TripFormProps {
   isLoading: boolean;
   userSettings: UserSettings;
 }
-
-const DESTINATION_EXAMPLES = [
-  'Tokyo & Kyoto',
-  'Rome & London',
-  'Amalfi Coast',
-  'Lisbon & Porto',
-  'Banff National Park',
-];
-
-interface CuratedDispatch {
-  destination: string;
-  tag: string;
-  caption: string;
-  imageUrl: string;
-}
-
-const CURATED_DISPATCHES: CuratedDispatch[] = [
-  {
-    destination: 'Tokyo & Kyoto',
-    tag: '7 DAYS · RAIL',
-    caption: 'Matcha alleys, Shinkansen & cedar shrines',
-    imageUrl:
-      'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=900&auto=format&fit=crop',
-  },
-  {
-    destination: 'Lisbon & Porto',
-    tag: '6 DAYS · COAST',
-    caption: 'Azulejo hills, tramways & Douro cellars',
-    imageUrl:
-      'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?q=80&w=900&auto=format&fit=crop',
-  },
-  {
-    destination: 'Amalfi Coast',
-    tag: '5 DAYS · SEA',
-    caption: 'Lemon terraces, cliffside paths & ferry coves',
-    imageUrl:
-      'https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?q=80&w=900&auto=format&fit=crop',
-  },
-  {
-    destination: 'Rome & London',
-    tag: '8 DAYS · CULTURE',
-    caption: 'Espresso piazzas to Soho bookshops',
-    imageUrl:
-      'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=900&auto=format&fit=crop',
-  },
-];
 
 const BUDGET_SYMBOLS: Record<TripBudget, string> = {
   Budget: '$',
@@ -489,6 +444,7 @@ export const TripForm: React.FC<TripFormProps> = ({
     .filter(Boolean);
 
   const prefersReduced = useReducedMotion();
+  const [showNotes, setShowNotes] = useState<boolean>(() => Boolean(formData.preferences?.trim()));
 
   const CITY_IATA: Record<string, string> = {
     tokyo: 'TYO',
@@ -542,144 +498,41 @@ export const TripForm: React.FC<TripFormProps> = ({
         name: formData.destination.trim() || 'Open Destination',
       };
 
-  const featuredDispatch = CURATED_DISPATCHES[0];
-  const secondaryDispatches = CURATED_DISPATCHES.slice(1);
-
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-11 items-start animate-fade-in-up">
-      {/* Left Column: Editorial Masthead & Asymmetric Magazine Dispatch Spread */}
-      <div className="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
-        <div className="space-y-3">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-matcha-deep font-semibold flex items-center gap-2">
-            <span>TRIPGEN ATELIER</span>
-            <span className="text-persimmon font-bold">/</span>
-            <span className="text-ink-muted">VERIFIED ROUTES</span>
-          </p>
+    <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-6 lg:gap-x-11 lg:gap-y-6 items-start animate-fade-in-up">
+      {/* 1. Editorial Masthead (Top on mobile & top-left on desktop) */}
+      <div className="order-1 lg:order-none lg:col-span-5 lg:col-start-1 lg:row-start-1 space-y-2.5">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-matcha-deep font-semibold flex items-center gap-2">
+          <span>TRIPGEN</span>
+          <span className="text-persimmon font-bold">/</span>
+          <span className="text-ink-muted">VERIFIED ROUTES</span>
+        </p>
 
-          <h1
-            data-testid="trip-form-heading"
-            className="font-serif text-4xl sm:text-5xl lg:text-[56px] leading-[1.0] tracking-tight text-ink-900"
-          >
-            Plan Your Trip
-          </h1>
+        <h1
+          data-testid="trip-form-heading"
+          className="font-sans font-semibold text-4xl sm:text-[44px] lg:text-[48px] leading-[1.04] tracking-[-0.035em] text-ink-900"
+        >
+          Plan Your Trip
+        </h1>
 
-          <p className="text-base text-ink-700 leading-relaxed max-w-md">
-            Multi-city routes, verified places, and daily walking cadence —{' '}
-            <span className="font-serif italic text-matcha-deep text-[17px]">
-              composed around how you travel.
-            </span>
-          </p>
-        </div>
-
-        {/* Asymmetric Editorial Magazine Spread: 1 Featured Wide Cover + 3-Up Print Strip */}
-        <div className="space-y-3">
-          <div className="flex items-baseline justify-between border-b border-leaf-rule pb-2">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-              CURATED DISPATCHES
-            </span>
-            <span className="font-serif italic text-xs text-matcha-deep">
-              Tap a cover to pre-fill
-            </span>
-          </div>
-
-          {/* Featured Cover */}
-          <button
-            type="button"
-            onClick={() => handleExampleClick(featuredDispatch.destination)}
-            className={`group relative w-full text-left rounded-2xl overflow-hidden border transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
-              formData.destination === featuredDispatch.destination
-                ? 'border-persimmon ring-2 ring-persimmon/30 shadow-md'
-                : 'border-leaf-rule hover:border-matcha-deep'
-            }`}
-          >
-            <div className="relative h-40 sm:h-44 w-full bg-matcha-deep overflow-hidden">
-              <img
-                src={featuredDispatch.imageUrl}
-                alt={featuredDispatch.destination}
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                }}
-                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                loading="lazy"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-ink-900/85 via-ink-900/20 to-transparent" />
-              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full bg-persimmon text-white font-semibold">
-                  FEATURED · {featuredDispatch.tag}
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-white/90 bg-ink-900/45 backdrop-blur-sm px-2 py-0.5 rounded-full">
-                  ED. 01
-                </span>
-              </div>
-              <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-3">
-                <div>
-                  <p className="font-serif text-2xl text-white leading-tight">
-                    {featuredDispatch.destination}
-                  </p>
-                  <p className="text-xs text-white/85 mt-0.5">
-                    {featuredDispatch.caption}
-                  </p>
-                </div>
-                <span className="w-9 h-9 rounded-full bg-paper-card/90 text-ink-900 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:bg-persimmon group-hover:text-white">
-                  <ArrowRightIcon className="w-4 h-4" />
-                </span>
-              </div>
-            </div>
-          </button>
-
-          {/* 3-Up Editorial Print Strip */}
-          <div className="flex lg:grid lg:grid-cols-3 gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar pb-1 -mx-1 px-1 snap-x">
-            {secondaryDispatches.map((item) => {
-              const isSelected = formData.destination === item.destination;
-              return (
-                <button
-                  key={item.destination}
-                  type="button"
-                  onClick={() => handleExampleClick(item.destination)}
-                  className={`group relative shrink-0 w-44 lg:w-auto snap-start text-left rounded-2xl overflow-hidden border transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
-                    isSelected
-                      ? 'border-persimmon ring-2 ring-persimmon/30 shadow-md'
-                      : 'border-leaf-rule hover:border-matcha-deep'
-                  }`}
-                >
-                  <div className="relative h-28 w-full bg-matcha-deep overflow-hidden">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.destination}
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
-                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-ink-900/85 via-ink-900/20 to-transparent" />
-                    <span className="absolute top-2 left-2 font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-paper-card/90 text-matcha-deep font-semibold backdrop-blur-sm">
-                      {item.tag.split(' · ')[0]}
-                    </span>
-                    <div className="absolute bottom-2 left-2.5 right-2.5">
-                      <p className="font-serif text-[15px] text-white leading-tight">
-                        {item.destination}
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Quiet Editorial Colophon (Desktop) */}
-        <div className="hidden lg:flex items-center justify-between pt-3 border-t border-leaf-rule font-mono text-[11px] text-ink-muted">
-          <span>VERIFIED PLACES</span>
-          <span className="text-leaf-rule">·</span>
-          <span>MULTI-CITY RAIL</span>
-          <span className="text-leaf-rule">·</span>
-          <span className="text-persimmon font-semibold">PIN &amp; SWAP LIVE</span>
-        </div>
+        <p className="font-sans text-[15px] sm:text-base text-ink-700 leading-relaxed max-w-md">
+          Multi-city routes, verified places, and daily walking cadence —{' '}
+          <span className="text-matcha-deep font-medium">
+            composed around how you travel.
+          </span>
+        </p>
       </div>
 
-      {/* Right Column: Iconic Luxury Boarding Pass */}
-      <div className="lg:col-span-7">
+      {/* 2. Passport Stamp Sample Routes (Below Boarding Pass on mobile; below Masthead on desktop) */}
+      <div className="order-3 lg:order-none lg:col-span-5 lg:col-start-1 lg:row-start-2">
+        <PassportStampGrid
+          selectedDestination={formData.destination}
+          onSelect={handleExampleClick}
+        />
+      </div>
+
+      {/* 3. Streamlined Luxury Boarding Pass (Immediately after headline on mobile; right column on desktop) */}
+      <div className="order-2 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2">
         <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_28px_60px_-30px_rgba(16,26,18,0.22)] overflow-hidden">
           {/* 1. Deep Matcha Airline Band */}
           <div className="bg-matcha-deep text-white px-5 sm:px-7 py-3.5 flex items-center justify-between gap-3">
@@ -688,7 +541,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                 <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" />
               </svg>
               <span className="font-mono text-[11px] uppercase tracking-[0.18em] font-semibold text-white truncate">
-                TRIPGEN · BOARDING PASS
+                BOARDING PASS
               </span>
             </div>
 
@@ -702,10 +555,9 @@ export const TripForm: React.FC<TripFormProps> = ({
             </button>
           </div>
 
-          {/* 2. Live IATA Route Header + 4-Column Boarding Metadata Strip */}
-          <div className="px-5 sm:px-7 pt-5 pb-4 bg-cream-canvas/45 border-b border-leaf-rule space-y-4">
+          {/* 2. Clean Sculptural Live IATA Route Display */}
+          <div className="px-5 sm:px-7 py-5 bg-cream-canvas/45 border-b border-leaf-rule">
             <div className="flex items-center justify-between gap-3">
-              {/* Origin Code */}
               <div className="min-w-0">
                 <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-ink-900 leading-none">
                   {routeOrigin.code}
@@ -715,7 +567,6 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </p>
               </div>
 
-              {/* Animated Flight Arc Track */}
               <div className="flex-1 flex items-center gap-2 px-1 sm:px-3 min-w-[80px]" aria-hidden="true">
                 <span className="w-2 h-2 rounded-full border-2 border-matcha-deep bg-paper-card shrink-0" />
                 <div className="flex-1 border-t border-dashed border-leaf-rule relative flex items-center justify-center">
@@ -728,7 +579,6 @@ export const TripForm: React.FC<TripFormProps> = ({
                 <span className="w-2 h-2 rounded-full bg-persimmon shrink-0" />
               </div>
 
-              {/* Destination Code */}
               <div className="text-right min-w-0">
                 <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-tight text-matcha-deep leading-none">
                   {routeDest.code}
@@ -738,40 +588,10 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </p>
               </div>
             </div>
-
-            {/* Crisp 4-Column Ticket Metadata Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-leaf-rule/80">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">DATES</p>
-                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5 truncate">
-                  {formData.startDate && formData.endDate
-                    ? `${formatShortDate(formData.startDate)}–${formatShortDate(formData.endDate)}`
-                    : 'FLEXIBLE'}
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">DURATION</p>
-                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5">
-                  {totalSelectedDays > 0 ? `${totalSelectedDays} DAYS` : 'OPEN'}
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">PASSENGERS</p>
-                <p className="font-mono text-xs font-semibold text-ink-900 mt-0.5">
-                  0{formData.travelers.count} PAX
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">CLASS</p>
-                <p className="font-mono text-xs font-semibold text-matcha-deep mt-0.5">
-                  {selectedPace.toUpperCase()} · {BUDGET_SYMBOLS[selectedBudget]}
-                </p>
-              </div>
-            </div>
           </div>
 
-          {/* 3. Interactive Composer Fields */}
-          <div className="px-5 sm:px-7 py-4 space-y-3.5">
+          {/* 3. Airy Composer Fields */}
+          <div className="px-5 sm:px-7 py-5 space-y-4">
             {/* Destination */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
@@ -808,9 +628,9 @@ export const TripForm: React.FC<TripFormProps> = ({
                       type="text"
                       value={formData.destination}
                       onChange={(e) => handleChange('destination', e.target.value)}
-                      placeholder="Where to? e.g. Kyoto, Lisbon & Porto..."
+                      placeholder="Where to? e.g. Kyoto, Lisbon..."
                       aria-label="Destination"
-                      className="w-full min-h-[48px] bg-transparent font-serif text-xl text-ink-900 py-2.5 pr-12 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-ink-muted"
+                      className="w-full min-h-[50px] bg-transparent font-sans font-medium text-base text-ink-900 py-2.5 pr-12 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
                     />
                     {formData.destination && (
                       <button
@@ -842,7 +662,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                           onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
                           placeholder={idx === 0 ? 'First city (e.g. Rome)' : 'Next city (e.g. London)'}
                           aria-label={`Stop ${idx + 1} city`}
-                          className="w-full min-h-[38px] bg-transparent font-serif text-lg text-ink-900 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-ink-muted"
+                          className="w-full min-h-[38px] bg-transparent font-sans font-medium text-base text-ink-900 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
                         />
                         {leg.startDate && leg.endDate && (
                           <span className="block font-mono text-[10px] text-ink-muted leading-tight">
@@ -976,7 +796,7 @@ export const TripForm: React.FC<TripFormProps> = ({
             </div>
 
             {/* Rhythm & Budget (Spring-Gliding Leica Dials) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
                 <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Rhythm
@@ -1052,8 +872,8 @@ export const TripForm: React.FC<TripFormProps> = ({
               </div>
             </div>
 
-            {/* Travelers + Ages */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Travelers + Ages + Collapsible Travel Notes Trigger */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
               <div className="flex items-center gap-3">
                 <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
                   Travelers
@@ -1081,52 +901,77 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </div>
               </div>
 
-              {formData.travelers.count > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                    Ages
-                  </span>
-                  {Array.from({ length: formData.travelers.count }).map((_, idx) => (
-                    <div key={idx} className="relative">
-                      <select
-                        value={currentAgesArray[idx] || '25'}
-                        onChange={(e) => handleAgeChange(idx, e.target.value)}
-                        aria-label={`Traveler ${idx + 1} age`}
-                        className="appearance-none min-h-[44px] bg-cream-canvas border border-leaf-rule text-ink-900 font-mono text-sm font-semibold py-2 pl-3 pr-7 rounded-xl focus:outline-none focus:border-matcha-deep focus:bg-white cursor-pointer transition-colors"
-                      >
-                        {ageOptions.map((age) => (
-                          <option key={age} value={age}>
-                            {age}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-ink-muted">
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                        </svg>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {formData.travelers.count > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Ages
+                    </span>
+                    {Array.from({ length: formData.travelers.count }).map((_, idx) => (
+                      <div key={idx} className="relative">
+                        <select
+                          value={currentAgesArray[idx] || '25'}
+                          onChange={(e) => handleAgeChange(idx, e.target.value)}
+                          aria-label={`Traveler ${idx + 1} age`}
+                          className="appearance-none min-h-[44px] bg-cream-canvas border border-leaf-rule text-ink-900 font-mono text-sm font-semibold py-2 pl-3 pr-7 rounded-xl focus:outline-none focus:border-matcha-deep focus:bg-white cursor-pointer transition-colors"
+                        >
+                          {ageOptions.map((age) => (
+                            <option key={age} value={age}>
+                              {age}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-ink-muted">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+
+                {!showNotes && (
+                  <button
+                    type="button"
+                    onClick={() => setShowNotes(true)}
+                    className="min-h-[44px] px-3 py-1.5 rounded-full font-mono text-[11px] font-semibold text-matcha-deep hover:bg-acid-mint/50 transition-colors"
+                  >
+                    + Travel notes
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Travel Notes */}
-            <div className="space-y-1">
-              <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                Travel Notes
-              </label>
-              <textarea
-                value={formData.preferences}
-                onChange={(e) => handleChange('preferences', e.target.value)}
-                placeholder="Neighborhood vibes, dietary notes, rail vs. flights, or places you can't miss..."
-                rows={1}
-                className="w-full bg-cream-canvas/60 border border-leaf-rule focus:border-matcha-deep focus:bg-white rounded-2xl px-4 py-2.5 text-sm text-ink-900 placeholder:text-ink-muted resize-none outline-none transition-colors"
-              />
-            </div>
+            {/* Expandable Travel Notes */}
+            {showNotes && (
+              <div className="space-y-1 animate-fade-in">
+                <div className="flex items-center justify-between">
+                  <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
+                    Travel Notes
+                  </label>
+                  {!formData.preferences.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNotes(false)}
+                      className="font-mono text-[10px] uppercase text-ink-muted hover:text-ink-900"
+                    >
+                      Hide
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  value={formData.preferences}
+                  onChange={(e) => handleChange('preferences', e.target.value)}
+                  placeholder="Neighborhood vibes, dietary notes, rail vs. flights, or places you can't miss..."
+                  rows={2}
+                  className="w-full bg-cream-canvas/60 border border-leaf-rule focus:border-matcha-deep focus:bg-white rounded-2xl px-4 py-2.5 text-sm text-ink-900 placeholder:text-ink-muted resize-none outline-none transition-colors"
+                />
+              </div>
+            )}
           </div>
 
-          {/* 4. Authentic Perforated Tear-Off Line (Separating Main Ticket from Barcode & Boarding Stub) */}
+          {/* 4. Perforated Tear-Off Line */}
           <div className="relative flex items-center bg-paper-card" aria-hidden="true">
             <span className="w-4 h-7 -ml-2 rounded-r-full bg-cream-canvas border-r border-y border-leaf-rule shrink-0" />
             <div className="flex-1 border-t-2 border-dashed border-leaf-rule mx-2" />
@@ -1135,7 +980,6 @@ export const TripForm: React.FC<TripFormProps> = ({
 
           {/* 5. Detachable Boarding Stub: Vector Barcode + Persimmon CTA */}
           <div className="px-5 sm:px-7 py-4 bg-cream-canvas/35 flex flex-col sm:flex-row items-center justify-between gap-4">
-            {/* Authentic Vector Barcode & Gate Stamp */}
             <div className="hidden sm:flex items-center gap-3 shrink-0" aria-hidden="true">
               <svg className="h-10 w-24 text-ink-900/85" viewBox="0 0 96 40" fill="currentColor">
                 <rect x="0" y="0" width="3" height="40" />
@@ -1160,7 +1004,7 @@ export const TripForm: React.FC<TripFormProps> = ({
               </svg>
               <div className="font-mono text-[10px] leading-snug text-ink-muted">
                 <p className="text-ink-900 font-semibold">GATE TG-01</p>
-                <p>SEQ 001 · AI</p>
+                <p>SEQ 001</p>
               </div>
             </div>
 
