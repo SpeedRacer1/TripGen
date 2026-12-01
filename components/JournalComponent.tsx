@@ -128,7 +128,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
     return (
       <div className="w-full max-w-2xl mx-auto mt-12 px-4">
           <div className="bg-white/80 backdrop-blur-md p-10 rounded-[2.5rem] shadow-xl border border-gray-100 text-center transform transition-all hover:scale-105">
-              <div className="w-16 h-16 bg-navy-50 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl shadow-inner">🔒</div>
+              <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl shadow-inner">🔒</div>
               <h3 className="text-2xl font-bold text-navy-900 mb-3 font-serif">Captain's Journal Locked</h3>
               <p className="text-gray-500 mb-8 px-8 leading-relaxed font-sans">You must identify yourself to access the captain's private journals and field notes.</p>
               <button onClick={onLoginRequest} className="bg-navy-900 text-white px-8 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 transition-all shadow-lg hover:shadow-xl">
@@ -146,7 +146,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
         {/* Header */}
         <div className="text-center mb-8">
            <h3 className="text-3xl font-serif font-bold text-navy-900 mb-1">My Journals</h3>
-           <p className="text-navy-600 italic font-sans text-sm">Select a volume to open</p>
+           <p className="text-slate-600 italic font-sans text-sm">Select a volume to open</p>
         </div>
 
         {/* Creation Modal */}
@@ -179,7 +179,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
         {/* Stacked List */}
         <div className="flex flex-col space-y-[-1.5rem] pb-24 isolate">
             {journals.length === 0 && (
-                <div className="text-center py-12 opacity-50 border-2 border-dashed border-navy-200 rounded-3xl">
+                <div className="text-center py-12 opacity-50 border-2 border-dashed border-slate-200 rounded-3xl">
                     <p className="font-sans text-xl text-navy-800">No journals yet.</p>
                     <p className="text-sm mt-2 font-sans">Create one to start logging.</p>
                 </div>
@@ -253,7 +253,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
         <div className="relative flex items-center justify-center mb-8 px-4 min-h-[50px]">
             <button 
                 onClick={() => setSelectedJournalId(null)} 
-                className="absolute left-0 md:left-4 top-1/2 -translate-y-1/2 text-navy-700 hover:text-gold-600 p-2 rounded-full hover:bg-navy-50 transition-all z-20"
+                className="absolute left-0 md:left-4 top-1/2 -translate-y-1/2 text-navy-700 hover:text-gold-600 p-2 rounded-full hover:bg-slate-100 transition-all z-20"
                 title="Back to Collection"
             >
                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
@@ -288,7 +288,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
 
                              {/* Location Tag */}
                              {entry.location && (
-                                 <div className="mb-4 text-xs font-bold text-navy-500 flex items-center uppercase tracking-wider">
+                                 <div className="mb-4 text-xs font-bold text-slate-500 flex items-center uppercase tracking-wider">
                                      <span className="mr-1 text-gold-500">📍</span> {entry.location.label}
                                  </div>
                              )}

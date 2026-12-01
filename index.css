@@ -15,9 +15,6 @@ body {
   /* Prevent rubber-banding on iOS */
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
-  /* Disable text selection for app-like feel */
-  -webkit-user-select: none;
-  user-select: none;
 }
 
 /* Allow text selection in inputs */

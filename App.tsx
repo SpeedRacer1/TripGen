@@ -563,10 +563,10 @@ const App: React.FC = () => {
             <span className="font-serif font-bold text-lg text-navy-900">TripGen</span>
         </button>
         <div className="h-6 w-px bg-gray-200 mx-2"></div>
-        <button onClick={() => setView('HOME')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'HOME' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-navy-600 hover:bg-gray-100'}`}>Plan</button>
-        <button onClick={() => setView('SAVED_LOGS')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'SAVED_LOGS' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-navy-600 hover:bg-gray-100'}`}>My Trips</button>
-        <button onClick={() => setView('JOURNAL')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'JOURNAL' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-navy-600 hover:bg-gray-100'}`}>Journal</button>
-        <button onClick={() => setView('ACCOUNT')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'ACCOUNT' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-navy-600 hover:bg-gray-100'}`}>Profile</button>
+        <button onClick={() => setView('HOME')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'HOME' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-slate-600 hover:bg-gray-100'}`}>Plan</button>
+        <button onClick={() => setView('SAVED_LOGS')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'SAVED_LOGS' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-slate-600 hover:bg-gray-100'}`}>My Trips</button>
+        <button onClick={() => setView('JOURNAL')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'JOURNAL' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-slate-600 hover:bg-gray-100'}`}>Journal</button>
+        <button onClick={() => setView('ACCOUNT')} className={`px-5 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-all ${view === 'ACCOUNT' ? 'bg-navy-900 text-gold-500 shadow-md' : 'text-slate-600 hover:bg-gray-100'}`}>Profile</button>
       </nav>
 
       {/* Main Content Area */}
@@ -614,8 +614,8 @@ const App: React.FC = () => {
               
               {!currentUser ? (
                   <div className="bg-white/80 backdrop-blur-md p-10 rounded-[2.5rem] shadow-xl border border-gray-100 text-center max-w-lg mx-auto transform transition-all hover:scale-105">
-                      <div className="w-16 h-16 bg-navy-50 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl shadow-inner">🔒</div>
-                      <h3 data-testid="saved-trips-locked" className="text-2xl font-bold text-navy-900 mb-3 font-serif">Trip Logs Locked</h3>
+                      <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6 text-3xl shadow-inner">🔒</div>
+                      <h3 data-testid="saved-trips-locked" className="text-2xl font-bold text-navy-900 mb-3 font-serif">Saved Trips Locked</h3>
                       <p className="text-gray-500 mb-8 px-8 leading-relaxed">You must identify yourself to access your saved trips.</p>
                       <button onClick={() => setView('ACCOUNT')} className="bg-navy-900 text-white px-8 py-4 rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-navy-800 transition-all shadow-lg hover:shadow-xl">
                           Login / Register
@@ -759,7 +759,7 @@ const App: React.FC = () => {
                     <h3 className="text-2xl font-serif font-bold text-navy-900 mb-6">Preferences</h3>
                     {currentUser ? (
                          <>
-                            <label className="block text-xs font-bold text-navy-500 uppercase tracking-widest mb-2">Default Preferences</label>
+                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Default Preferences</label>
                             <textarea 
                                 value={userSettings.defaultPreferences}
                                 onChange={(e) => setUserSettings({...userSettings, defaultPreferences: e.target.value})}
@@ -781,32 +781,32 @@ const App: React.FC = () => {
 
       {/* Shared View Download App Banner */}
       {isSharedView && (
-        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-0 right-0 bg-navy-900 text-white p-4 z-[100] flex flex-col md:flex-row items-center justify-between shadow-2xl border-t border-gold-500/30">
+        <div className="fixed bottom-[calc(7.25rem+env(safe-area-inset-bottom))] md:bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 right-4 md:left-0 md:right-0 rounded-2xl md:rounded-none bg-navy-900 text-white p-4 z-[100] flex flex-col md:flex-row items-center justify-between shadow-2xl border border-gold-500/30 md:border-x-0 md:border-b-0">
            <div className="mb-3 md:mb-0 text-center md:text-left">
               <p className="font-bold font-serif text-gold-500 text-lg">TripGen</p>
-              <p className="text-xs text-gray-300">Plan your own adventure with AI.</p>
+              <p className="text-xs text-gray-300">Plan your own trip with AI.</p>
            </div>
-           <button onClick={() => { setView('HOME'); resetForm(); }} className="bg-gold-500 text-navy-900 px-6 py-2 rounded-full font-bold uppercase text-xs tracking-widest hover:bg-white transition-colors">
+           <button onClick={() => { setView('HOME'); resetForm(); }} className="bg-gold-500 text-navy-900 px-6 py-2.5 min-h-[44px] rounded-full font-bold uppercase text-xs tracking-widest hover:bg-white transition-colors">
               Start Planning
            </button>
         </div>
       )}
 
       {/* Mobile Floating Bottom Nav */}
-      <div className="md:hidden fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-6 right-6 bg-navy-900/95 backdrop-blur-lg text-parchment-200 rounded-[2.5rem] shadow-2xl z-50 flex justify-between items-center h-20 border border-white/10 px-10 transition-all duration-300">
-         <button onClick={() => setView('HOME')} className={`p-2 flex flex-col items-center justify-center transition-colors ${view === 'HOME' ? 'text-gold-500' : 'text-gray-500 hover:text-gray-300'}`}>
+      <nav aria-label="Primary mobile navigation" className="md:hidden fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-6 right-6 bg-navy-900/95 backdrop-blur-lg text-parchment-200 rounded-[2.5rem] shadow-2xl z-50 flex justify-between items-center h-20 border border-white/10 px-8 transition-all duration-300">
+         <button aria-label="Plan" onClick={() => setView('HOME')} className={`min-h-[44px] min-w-[44px] p-2 flex flex-col items-center justify-center transition-colors ${view === 'HOME' ? 'text-gold-500' : 'text-gray-400 hover:text-gray-200'}`}>
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
          </button>
-         <button onClick={() => setView('SAVED_LOGS')} className={`p-2 flex flex-col items-center justify-center transition-colors ${view === 'SAVED_LOGS' ? 'text-gold-500' : 'text-gray-500 hover:text-gray-300'}`}>
+         <button aria-label="My Trips" onClick={() => setView('SAVED_LOGS')} className={`min-h-[44px] min-w-[44px] p-2 flex flex-col items-center justify-center transition-colors ${view === 'SAVED_LOGS' ? 'text-gold-500' : 'text-gray-400 hover:text-gray-200'}`}>
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9.09-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
          </button>
-         <button onClick={() => setView('JOURNAL')} className={`p-2 flex flex-col items-center justify-center transition-colors ${view === 'JOURNAL' ? 'text-gold-500' : 'text-gray-500 hover:text-gray-300'}`}>
+         <button aria-label="Journal" onClick={() => setView('JOURNAL')} className={`min-h-[44px] min-w-[44px] p-2 flex flex-col items-center justify-center transition-colors ${view === 'JOURNAL' ? 'text-gold-500' : 'text-gray-400 hover:text-gray-200'}`}>
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
          </button>
-         <button onClick={() => setView('ACCOUNT')} className={`p-2 flex flex-col items-center justify-center transition-colors ${view === 'ACCOUNT' ? 'text-gold-500' : 'text-gray-500 hover:text-gray-300'}`}>
+         <button aria-label="Profile" onClick={() => setView('ACCOUNT')} className={`min-h-[44px] min-w-[44px] p-2 flex flex-col items-center justify-center transition-colors ${view === 'ACCOUNT' ? 'text-gold-500' : 'text-gray-400 hover:text-gray-200'}`}>
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
          </button>
-      </div>
+      </nav>
 
     </div>
   );
