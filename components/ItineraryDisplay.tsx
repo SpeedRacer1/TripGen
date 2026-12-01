@@ -15,17 +15,13 @@ import * as XLSX from 'xlsx';
 import { trackEvent } from '../services/analyticsService';
 import { TiltPostcard } from './ds/TiltPostcard';
 import { ShimmerFolio } from './ds/ShimmerFolio';
+import { TravelNotesSection } from './TravelNotesSection';
 import {
-  ArrowRightIcon,
-  BedIcon,
   BookmarkIcon,
   CameraIcon,
   CheckIcon,
   CopyIcon,
-  NoteIcon,
   PinIcon,
-  SparkIcon,
-  SunIcon,
   TrainIcon,
 } from './ds/EditorialIcons';
 
@@ -1804,119 +1800,10 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         {/* ========================================================= */}
         {/* 5. BEFORE YOU GO: CONDITIONS, LOCAL NOTES & FURTHER READING */}
         {/* ========================================================= */}
-        <section id="essentials" className="space-y-4 pt-6 border-t border-leaf-rule scroll-mt-24">
-          <div>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-matcha-deep">
-              Before You Go
-            </span>
-            <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900">
-              Travel Notes &amp; Guides
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            {/* Conditions + Packing Chips */}
-            <div className="lg:col-span-4 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
-                  <SunIcon className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="font-semibold text-sm text-ink-900">Conditions</h3>
-                  <div className="font-mono text-[11px] text-ink-muted">Weather &amp; Packing</div>
-                </div>
-              </div>
-              <p className="text-xs sm:text-sm text-ink-700 whitespace-pre-line leading-relaxed">
-                {selectedOption.travelTips?.weatherExpectations}
-              </p>
-              {selectedOption.travelTips?.whatToPack &&
-                selectedOption.travelTips.whatToPack.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {selectedOption.travelTips.whatToPack.slice(0, 6).map((item, idx) => (
-                      <span
-                        key={`${item}-${idx}`}
-                        className="px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-xs font-medium text-ink-900"
-                      >
-                        {item}
-                      </span>
-                    ))}
-                  </div>
-                )}
-            </div>
-
-            {/* Local Notes */}
-            <div className="lg:col-span-5 bg-paper-card border border-leaf-rule rounded-3xl p-6 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-2xl bg-persimmon-soft text-persimmon border border-persimmon/20 flex items-center justify-center shrink-0">
-                  <NoteIcon className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="font-semibold text-sm text-ink-900">Local Notes</h3>
-                  <div className="font-mono text-[11px] text-ink-muted">Cost, Etiquette &amp; Dining</div>
-                </div>
-              </div>
-              <div className="space-y-2 text-xs sm:text-sm text-ink-700 leading-relaxed">
-                {selectedOption.travelTips?.typicalPricing && (
-                  <p>
-                    <span className="font-semibold text-ink-900">Cost:</span>{' '}
-                    {selectedOption.travelTips.typicalPricing}
-                  </p>
-                )}
-                {selectedOption.travelTips?.languageAndEtiquette && (
-                  <p>
-                    <span className="font-semibold text-ink-900">Etiquette:</span>{' '}
-                    {selectedOption.travelTips.languageAndEtiquette}
-                  </p>
-                )}
-                {selectedOption.travelTips?.foodAndDrink && (
-                  <p>
-                    <span className="font-semibold text-ink-900">Food:</span>{' '}
-                    {selectedOption.travelTips.foodAndDrink}
-                  </p>
-                )}
-                {selectedOption.travelTips?.moneySavingTips && (
-                  <p>
-                    <span className="font-semibold text-ink-900">Tip:</span>{' '}
-                    {selectedOption.travelTips.moneySavingTips}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Further Reading Card */}
-            <div
-              id="resources"
-              className="lg:col-span-3 bg-ink-900 text-paper-card rounded-3xl p-6 space-y-3 scroll-mt-24"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="font-sans font-semibold text-lg text-acid-mint">Further Reading</h3>
-                <span className="font-mono text-[10px] uppercase tracking-widest text-white/60 font-semibold">
-                  Vetted
-                </span>
-              </div>
-              <div className="space-y-2">
-                {selectedOption.resources && selectedOption.resources.length > 0 ? (
-                  selectedOption.resources.map((res, i) => (
-                    <a
-                      key={i}
-                      href={res.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block p-3 rounded-2xl bg-white/10 hover:bg-white/15 transition-colors"
-                    >
-                      <p className="font-semibold text-xs leading-snug text-white">{res.title}</p>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-acid-mint mt-0.5">
-                        {res.source} ↗
-                      </p>
-                    </a>
-                  ))
-                ) : (
-                  <p className="text-xs text-white/65 italic">No external guides attached.</p>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
+        <TravelNotesSection
+          travelTips={selectedOption.travelTips}
+          resources={selectedOption.resources}
+        />
       </div>
 
       {/* Alternative Stops Swap Modal */}
