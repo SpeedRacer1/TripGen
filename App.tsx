@@ -39,7 +39,12 @@ import {
   saveUserSettings,
 } from './services/voyageService';
 import { uploadJournalPhoto } from './services/storageService';
-import { SAMPLE_ITINERARY_FORM, SAMPLE_ITINERARY_RESPONSE } from './data/sampleItinerary';
+import {
+  SAMPLE_ITINERARY_FORM,
+  SAMPLE_ITINERARY_RESPONSE,
+  SAMPLE_SAVED_TRIPS,
+} from './data/sampleItinerary';
+import { SavedTripsView } from './components/SavedTripsView';
 
 type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
 
@@ -47,13 +52,23 @@ const isSampleItineraryMode =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('sample') === 'itinerary';
 
+const isSampleTripsMode =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('sample') === 'trips';
+
 const App: React.FC = () => {
   const [showDesignSystem, setShowDesignSystem] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('ds') === '1';
   });
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [view, setView] = useState<ViewState>('HOME');
+  const [currentUser, setCurrentUser] = useState<User | null>(() =>
+    isSampleTripsMode
+      ? { uid: 'sample-preview', email: 'preview@tripgen.ai', displayName: 'PREVIEW' }
+      : null
+  );
+  const [view, setView] = useState<ViewState>(() =>
+    isSampleTripsMode ? 'SAVED_LOGS' : 'HOME'
+  );
   
   const [formData, setFormData] = useState<TripFormData>(() =>
     isSampleItineraryMode
@@ -72,7 +87,9 @@ const App: React.FC = () => {
   const [itinerary, setItinerary] = useState<GeneratedResponse | null>(() =>
     isSampleItineraryMode ? SAMPLE_ITINERARY_RESPONSE : null
   );
-  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
+  const [savedTrips, setSavedTrips] = useState<SavedTrip[]>(() =>
+    isSampleTripsMode ? SAMPLE_SAVED_TRIPS : []
+  );
   const [journals, setJournals] = useState<Journal[]>([]);
   const [userSettings, setUserSettings] = useState<UserSettings>({ defaultPreferences: "" });
   const [activeSavedTripId, setActiveSavedTripId] = useState<string | null>(null);
@@ -120,7 +137,7 @@ const App: React.FC = () => {
       if (user && !user.isAnonymous) {
         setCurrentUser({ uid: user.uid, email: user.email, displayName: user.displayName });
         loadUserData(user.uid);
-      } else {
+      } else if (!isSampleTripsMode) {
         // If logged out OR anonymous, clear the user-facing state
         setCurrentUser(null);
         setSavedTrips([]);
@@ -758,129 +775,22 @@ const App: React.FC = () => {
           )
         )}
 
-        {/* Saved Trips View — Archival Photo Folio */}
+        {/* Saved Trips View — Boarding Passes */}
         {view === 'SAVED_LOGS' && (
-          <div className="max-w-4xl mx-auto animate-fade-in-up">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-leaf-rule pb-5 mb-8">
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-matcha-deep font-semibold">
-                  TRAVEL ARCHIVE
-                </p>
-                <h2 className="text-3xl sm:text-4xl font-serif text-ink-900 mt-1">My Trips</h2>
-                <p className="text-ink-700 text-sm mt-1">
-                  Your saved itineraries and upcoming journeys
-                </p>
-              </div>
-              <MagneticCTA variant="persimmon" size="md" onClick={() => setView('HOME')}>
-                Plan a New Trip
-                <ArrowRightIcon className="w-4 h-4" />
-              </MagneticCTA>
-            </div>
-
-            {!currentUser ? (
-              <div className="bg-paper-card p-8 sm:p-12 rounded-3xl border border-leaf-rule text-center max-w-lg mx-auto">
-                <div className="w-14 h-14 bg-acid-mint text-matcha-deep rounded-2xl flex items-center justify-center mx-auto mb-5">
-                  <LockIcon className="w-6 h-6" />
-                </div>
-                <h3
-                  data-testid="saved-trips-locked"
-                  className="text-2xl font-serif text-ink-900 mb-2"
-                >
-                  Your Travel Archive
-                </h3>
-                <p className="text-ink-700 text-sm mb-7 leading-relaxed max-w-sm mx-auto">
-                  Sign in to save itineraries, revisit past trips, and pick up right where you left off.
-                </p>
-                <MagneticCTA variant="ink" size="md" onClick={() => setView('ACCOUNT')}>
-                  Sign In or Create Account
-                  <ArrowRightIcon className="w-4 h-4" />
-                </MagneticCTA>
-              </div>
-            ) : savedTrips.length === 0 ? (
-              <div className="bg-paper-card p-10 rounded-3xl border border-leaf-rule text-center">
-                <p className="font-serif italic text-xl text-ink-900 mb-2">
-                  Your archive is ready for its first edition.
-                </p>
-                <p className="text-sm text-ink-muted mb-6">
-                  Generate an itinerary and tap Save to keep it here for offline reference and editing.
-                </p>
-                <MagneticCTA variant="matcha" size="md" onClick={() => setView('HOME')}>
-                  Plan Your Trip
-                </MagneticCTA>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {savedTrips.map((trip) => {
-                  const hero = getHeroPhoto(trip);
-                  const title = trip.response.options[0]?.tripTitle || trip.formData.destination;
-                  return (
-                    <div
-                      key={trip.id}
-                      onClick={() => {
-                        setFormData(trip.formData);
-                        setItinerary(trip.response);
-                        setActiveSavedTripId(trip.id);
-                        setView('HOME');
-                      }}
-                      className="group bg-paper-card rounded-3xl border border-leaf-rule overflow-hidden cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:border-matcha-deep hover:shadow-[0_20px_40px_-24px_rgba(16,26,18,0.28)] flex flex-col"
-                    >
-                      <div className="relative h-44 bg-matcha-deep overflow-hidden">
-                        {hero ? (
-                          <img
-                            src={hero}
-                            alt={title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-matcha-deep via-ink-900 to-ink-700 flex items-center justify-center">
-                            <span className="font-serif italic text-5xl text-acid-mint/40">
-                              {title.slice(0, 2)}
-                            </span>
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-ink-900/75 via-ink-900/15 to-transparent" />
-                        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-paper-card/90 text-matcha-deep font-semibold backdrop-blur-sm">
-                            {trip.formData.pace || 'Balanced'} · {trip.formData.budget || 'Mid-Range'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleDeleteTrip(e, trip.id)}
-                            aria-label={`Delete ${title}`}
-                            title="Delete Trip"
-                            className="min-w-[44px] min-h-[44px] rounded-full bg-ink-900/60 hover:bg-persimmon text-white flex items-center justify-center transition-colors backdrop-blur-sm"
-                          >
-                            <TrashIcon className="w-4 h-4" />
-                          </button>
-                        </div>
-                        <div className="absolute bottom-3 left-4 right-4">
-                          <p className="font-mono text-[11px] uppercase tracking-wider text-acid-mint font-medium truncate">
-                            {trip.formData.destination}
-                          </p>
-                          <h3 className="text-xl font-serif text-white leading-snug line-clamp-2 mt-0.5">
-                            {title}
-                          </h3>
-                        </div>
-                      </div>
-
-                      <div className="px-4 py-3.5 flex items-center justify-between gap-3 bg-paper-card">
-                        <span className="font-mono text-xs text-ink-muted">
-                          {trip.formData.startDate && trip.formData.endDate
-                            ? `${trip.formData.startDate} → ${trip.formData.endDate}`
-                            : 'Flexible dates'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-matcha-deep group-hover:text-persimmon transition-colors">
-                          Open Edition
-                          <ArrowRightIcon className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <SavedTripsView
+            currentUser={currentUser}
+            savedTrips={savedTrips}
+            getHeroPhoto={getHeroPhoto}
+            onOpenTrip={(trip) => {
+              setFormData(trip.formData);
+              setItinerary(trip.response);
+              setActiveSavedTripId(trip.id);
+              setView('HOME');
+            }}
+            onDeleteTrip={handleDeleteTrip}
+            onPlanNew={() => setView('HOME')}
+            onSignIn={() => setView('ACCOUNT')}
+          />
         )}
 
         {view === 'JOURNAL' && (
