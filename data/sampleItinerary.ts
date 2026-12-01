@@ -206,18 +206,22 @@ export const SAMPLE_ITINERARY_RESPONSE: GeneratedResponse = {
       ],
       travelTips: {
         weatherExpectations:
-          'Crisp 14–21°C days with clear amber light and cool evenings near the river.',
+          'Crisp, dry, and sunny autumn days averaging 14°C to 21°C (57°F to 70°F) in Tokyo. Kyoto mornings are slightly cooler near the river with clear blue skies.',
         whatToPack: [
           'Slip-on walking shoes',
           'Light merino overshirt',
           'Compact rain shell',
           'Coin pouch',
-          'ICOCA / Suica in Wallet',
+          'Suica / ICOCA in Wallet',
         ],
-        typicalPricing: 'Café breakfast $8–12 · Casual ramen/udon $10–15 · Seated izakaya $40–65 pp',
-        languageAndEtiquette: 'Speak softly on trains; step aside while eating street snacks.',
-        foodAndDrink: 'Seek out Uji hojicha soft serve, yuba tofu, and standing soba bars.',
-        moneySavingTips: 'Book Nozomi Shinkansen smartEX seats 21 days out for discounted fares.',
+        typicalPricing:
+          'Mid-range daily budget: ¥12,000–¥18,000 (~$80–$120 USD) covering local meals, temples, and metro rides. Shinkansen Tokyo–Kyoto runs ~¥14,000 ($93 USD).',
+        languageAndEtiquette:
+          'Keep voices low on trains and subways. Bowing slightly is the standard greeting. Tipping is not practiced and can cause confusion.',
+        foodAndDrink:
+          'Seek out Uji hojicha soft serve, yuba tofu in Kyoto, and standing soba bars. Reserve counter kaiseki spots at least a week ahead.',
+        moneySavingTips:
+          'Add a digital Suica card to Apple Wallet for tap-and-go transit. Book Nozomi Shinkansen smartEX seats 21 days out for discounted fares.',
       },
       accommodations: [
         {
