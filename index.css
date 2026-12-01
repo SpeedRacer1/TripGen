@@ -10,33 +10,70 @@
 }
 
 body {
-  background-color: #f5f0e1;
-  color: #0a192f;
+  background-color: #F6F8F2;
+  color: #101A12;
+  font-family: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   /* Prevent rubber-banding on iOS */
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Allow text selection in inputs */
+/* Allow text selection in inputs and editorial content */
 input,
 textarea {
   -webkit-user-select: text;
   user-select: text;
 }
 
-/* Custom scrollbar for table */
+/* Editorial CartoDB Voyager subtle warm-sage tinting */
+.editorial-map .leaflet-tile-pane {
+  filter: saturate(88%) contrast(98%) hue-rotate(-4deg);
+}
+
+.editorial-map .leaflet-control-attribution {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  background: rgba(246, 248, 242, 0.85) !important;
+  color: #4E6152 !important;
+  backdrop-filter: blur(4px);
+}
+
+/* Warm matcha-cream shimmer for streaming day skeletons */
+.editorial-shimmer {
+  background: linear-gradient(
+    90deg,
+    #E8EFE2 0%,
+    #F6F8F2 45%,
+    #E8EFE2 90%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.8s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Custom scrollbar for editorial tables & horizontal docks */
 .custom-scrollbar::-webkit-scrollbar {
   height: 8px;
   width: 8px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: #f5f0e1;
+  background: #F6F8F2;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #112240;
-  border-radius: 4px;
+  background: #CAD8C0;
+  border-radius: 999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #4E6152;
 }
 
 /* Hide scrollbars where horizontal pill docks scroll */
@@ -47,4 +84,21 @@ textarea {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Magazine Tear-Sheet Print Layout */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #101A12 !important;
+  }
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

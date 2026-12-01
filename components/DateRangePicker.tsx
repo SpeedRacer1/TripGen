@@ -157,30 +157,27 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-navy-700/70 mb-2 pl-1">
-        Dates
-      </label>
-
       {/* Single Clean Range Trigger */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full min-h-[52px] px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
+        className={`w-full min-h-[50px] px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
           error
-            ? 'border-red-400 bg-red-50/70'
+            ? 'border-persimmon bg-persimmon-soft/40'
             : isOpen
-              ? 'border-gold-500 bg-white ring-2 ring-gold-500/20'
-              : 'border-navy-900/10 bg-parchment-100/70 hover:bg-white hover:border-navy-900/20'
+              ? 'border-matcha-deep bg-white ring-2 ring-matcha-deep/15'
+              : 'border-leaf-rule bg-cream-canvas/60 hover:bg-white hover:border-matcha-deep/60'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <svg
             className={`w-5 h-5 shrink-0 transition-colors ${
-              isOpen ? 'text-gold-600' : 'text-navy-700/50'
+              isOpen ? 'text-persimmon' : 'text-matcha-deep'
             }`}
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -191,7 +188,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
           </svg>
           <span
             className={`text-[15px] truncate ${
-              rangeLabel ? 'font-semibold text-navy-900' : 'font-normal text-navy-700/45'
+              rangeLabel ? 'font-semibold text-ink-900' : 'font-normal text-ink-muted'
             }`}
           >
             {rangeLabel || 'Select departure & return dates'}
@@ -200,17 +197,18 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {totalDays > 0 && (
-            <span className="px-2.5 py-1 rounded-full bg-navy-900 text-gold-500 text-xs font-semibold">
+            <span className="font-mono px-2.5 py-1 rounded-full bg-matcha-deep text-white text-xs font-semibold">
               {totalDays} {totalDays === 1 ? 'day' : 'days'}
             </span>
           )}
           <svg
-            className={`w-4 h-4 text-navy-700/40 transition-transform duration-200 ${
+            className={`w-4 h-4 text-ink-muted transition-transform duration-200 ${
               isOpen ? 'rotate-180' : ''
             }`}
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
           </svg>
@@ -221,29 +219,29 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 
       {/* Interactive Range Calendar Popover */}
       {isOpen && (
-        <div className="mt-2 bg-white rounded-2xl shadow-2xl border border-navy-900/10 p-4 animate-fade-in">
+        <div className="mt-2 bg-paper-card rounded-2xl shadow-xl border border-leaf-rule p-4 animate-fade-in">
           {/* Month Header */}
           <div className="flex items-center justify-between mb-3">
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="Previous month"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-700 hover:bg-matcha-inset transition-colors"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
 
-            <span className="text-[15px] font-semibold text-navy-900">{monthHeading}</span>
+            <span className="font-serif text-lg font-medium text-ink-900">{monthHeading}</span>
 
             <button
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="Next month"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-navy-700 hover:bg-parchment-100 transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-700 hover:bg-matcha-inset transition-colors"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
               </svg>
             </button>
@@ -254,7 +252,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
             {WEEKDAYS.map((day) => (
               <div
                 key={day}
-                className="text-center text-[11px] font-semibold text-navy-700/45 py-1.5"
+                className="text-center font-mono text-[11px] font-semibold text-ink-muted py-1.5"
               >
                 {day}
               </div>
@@ -265,7 +263,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
           <div className="grid grid-cols-7 gap-y-1">
             {calendarCells.map((cell, idx) => {
               if (!cell.iso || cell.dayNum === null) {
-                return <div key={`empty-${idx}`} className="h-10" />;
+                return <div key={`empty-${idx}`} className="h-11" />;
               }
 
               const iso = cell.iso;
@@ -279,30 +277,30 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
 
               let cellBg = '';
               if (isInRange) {
-                cellBg = 'bg-parchment-200/90';
+                cellBg = 'bg-acid-mint/65';
               } else if (isStart && previewEnd && previewStart !== previewEnd) {
-                cellBg = 'bg-gradient-to-r from-transparent from-50% to-parchment-200/90 to-50%';
+                cellBg = 'bg-gradient-to-r from-transparent from-50% to-acid-mint/65 to-50%';
               } else if (isEnd && previewStart && previewStart !== previewEnd) {
-                cellBg = 'bg-gradient-to-l from-transparent from-50% to-parchment-200/90 to-50%';
+                cellBg = 'bg-gradient-to-l from-transparent from-50% to-acid-mint/65 to-50%';
               }
 
               return (
-                <div key={iso} className={`flex items-center justify-center h-10 ${cellBg}`}>
+                <div key={iso} className={`flex items-center justify-center h-11 ${cellBg}`}>
                   <button
                     type="button"
                     onClick={() => handleDayClick(iso)}
                     onMouseEnter={() => {
                       if (startDate && !endDate) setHoverIso(iso);
                     }}
-                    className={`w-10 h-10 rounded-full text-sm flex items-center justify-center transition-all ${
+                    className={`min-w-[44px] min-h-[44px] rounded-full text-sm flex items-center justify-center transition-all ${
                       isStart || isEnd
-                        ? 'bg-navy-900 text-gold-500 font-bold shadow-sm'
+                        ? 'bg-matcha-deep text-white font-semibold shadow-sm'
                         : isInRange
-                          ? 'text-navy-900 font-semibold hover:bg-gold-500/20'
+                          ? 'text-ink-900 font-semibold hover:bg-acid-mint'
                           : isPast
-                            ? 'text-navy-700/30 hover:bg-gray-100'
-                            : 'text-navy-900 font-medium hover:bg-parchment-100'
-                    } ${isToday && !isStart && !isEnd ? 'ring-1 ring-gold-500' : ''}`}
+                            ? 'text-ink-muted/45 hover:bg-matcha-inset/50'
+                            : 'text-ink-900 font-medium hover:bg-matcha-inset'
+                    } ${isToday && !isStart && !isEnd ? 'ring-1 ring-persimmon' : ''}`}
                   >
                     {cell.dayNum}
                   </button>
