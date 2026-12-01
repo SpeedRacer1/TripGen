@@ -27,9 +27,9 @@ textarea {
   user-select: text;
 }
 
-/* Editorial CartoDB Voyager subtle warm-sage tinting */
+/* Editorial warm-paper & muted sage tinting for map tiles */
 .editorial-map .leaflet-tile-pane {
-  filter: saturate(88%) contrast(98%) hue-rotate(-4deg);
+  filter: saturate(68%) contrast(96%) brightness(102%) sepia(7%) hue-rotate(-6deg);
 }
 
 .editorial-map .leaflet-control-attribution {

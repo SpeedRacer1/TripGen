@@ -78,8 +78,8 @@ export const TiltPostcard: React.FC<TiltPostcardProps> = ({
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-matcha-deep via-ink-900 to-ink-700 flex items-center justify-center">
-              <span className="font-serif italic text-4xl text-acid-mint/50 select-none">
-                {title.slice(0, 2)}
+              <span className="font-mono font-semibold text-4xl text-acid-mint/60 tracking-widest select-none">
+                {title.slice(0, 2).toUpperCase()}
               </span>
             </div>
           )}
@@ -96,7 +96,7 @@ export const TiltPostcard: React.FC<TiltPostcardProps> = ({
             <p className="font-mono text-[11px] uppercase tracking-wider text-acid-mint font-medium">
               {routeStamp}
             </p>
-            <h4 className="font-serif text-xl sm:text-2xl text-white leading-tight mt-0.5 line-clamp-2">
+            <h4 className="font-sans font-semibold text-xl sm:text-2xl tracking-tight text-white leading-tight mt-0.5 line-clamp-2">
               {title}
             </h4>
           </div>
@@ -107,8 +107,8 @@ export const TiltPostcard: React.FC<TiltPostcardProps> = ({
           <p className="text-xs text-ink-700 line-clamp-1">
             {subtitle || 'Curated daily route · Verified places · Local notes'}
           </p>
-          <span className="font-serif italic text-sm text-matcha-deep shrink-0">
-            TripGen
+          <span className="font-mono font-semibold uppercase tracking-[0.16em] text-xs text-matcha-deep shrink-0">
+            TRIPGEN
           </span>
         </div>
 

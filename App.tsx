@@ -39,8 +39,13 @@ import {
   saveUserSettings,
 } from './services/voyageService';
 import { uploadJournalPhoto } from './services/storageService';
+import { SAMPLE_ITINERARY_FORM, SAMPLE_ITINERARY_RESPONSE } from './data/sampleItinerary';
 
 type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
+
+const isSampleItineraryMode =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('sample') === 'itinerary';
 
 const App: React.FC = () => {
   const [showDesignSystem, setShowDesignSystem] = useState<boolean>(() => {
@@ -50,17 +55,23 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [view, setView] = useState<ViewState>('HOME');
   
-  const [formData, setFormData] = useState<TripFormData>({
-    destination: "",
-    startDate: "",
-    endDate: "",
-    travelers: { count: 1, ages: "25" },
-    mode: AdventureMode.MIXED,
-    pace: "Balanced",
-    budget: "Mid-Range",
-    preferences: ""
-  });
-  const [itinerary, setItinerary] = useState<GeneratedResponse | null>(null);
+  const [formData, setFormData] = useState<TripFormData>(() =>
+    isSampleItineraryMode
+      ? SAMPLE_ITINERARY_FORM
+      : {
+          destination: "",
+          startDate: "",
+          endDate: "",
+          travelers: { count: 1, ages: "25" },
+          mode: AdventureMode.MIXED,
+          pace: "Balanced",
+          budget: "Mid-Range",
+          preferences: ""
+        }
+  );
+  const [itinerary, setItinerary] = useState<GeneratedResponse | null>(() =>
+    isSampleItineraryMode ? SAMPLE_ITINERARY_RESPONSE : null
+  );
   const [savedTrips, setSavedTrips] = useState<SavedTrip[]>([]);
   const [journals, setJournals] = useState<Journal[]>([]);
   const [userSettings, setUserSettings] = useState<UserSettings>({ defaultPreferences: "" });
