@@ -947,7 +947,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               <div data-testid="itinerary-actions" data-streaming={isStreaming ? 'true' : 'false'} className="flex items-center gap-4 sm:gap-6 shrink-0 pt-1 lg:pt-0">
                 <ActionButton
                   disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Refine itinerary'}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Refine itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -958,22 +958,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 />
                 <ActionButton
                   disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Share itinerary'}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
                   }
                   label="Share"
-                  onClick={() => {
-                    setShowShareModal(true);
-                    setGeneratedLink('');
-                  }}
+                  onClick={() => setShowShareModal(true)}
                 />
                 <ActionButton
                   active={isSaved}
                   disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes charting' : isSaved ? 'Saved' : 'Save itinerary'}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
                   icon={
                     <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
@@ -984,7 +981,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 />
                 <ActionButton
                   disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes charting' : 'Export to Excel'}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Export to Excel'}
                   icon={
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -2063,7 +2060,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           <div className="bg-white p-8 rounded-[2rem] shadow-2xl max-w-md w-full relative">
             {showShareModal ? (
               <>
-                <h3 data-testid="share-modal-heading" className="text-2xl font-bold text-navy-900 mb-6 text-center">Share Voyage</h3>
+                <h3 data-testid="share-modal-heading" className="text-2xl font-bold text-navy-900 mb-6 text-center">Share Itinerary</h3>
                 {isGeneratingLink ? (
                   <div className="flex flex-col items-center justify-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-gold-500 mb-4"></div>
