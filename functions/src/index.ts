@@ -19,12 +19,25 @@ const adminAuth = getAuth();
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 const googlePlacesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
 
-const GUEST_DAILY_LIMIT = 1;
+const GUEST_DAILY_LIMIT = 5;
 const USER_DAILY_LIMIT = 15;
 const GUEST_SWAP_DAILY_LIMIT = 6;
 const USER_SWAP_DAILY_LIMIT = 60;
 const GUEST_IMPORT_DAILY_LIMIT = 10;
 const USER_IMPORT_DAILY_LIMIT = 40;
+
+/**
+ * Allows trusted internal growth/QA agents to bypass rate limits when
+ * TRIPGEN_AGENT_KEY is configured in the Cloud Function environment and
+ * supplied via the X-TripGen-Agent-Key request header.
+ */
+function isAgentBypassRequest(headerVal: string | string[] | undefined): boolean {
+  const expected = process.env.TRIPGEN_AGENT_KEY?.trim();
+  if (!expected) return false;
+  const provided = (Array.isArray(headerVal) ? headerVal[0] : headerVal)?.trim();
+  if (!provided || provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
 
 interface TripLeg {
   destination: string;
@@ -654,15 +667,18 @@ export const generateItineraryStream = onRequest(
       req.ip ||
       "unknown";
 
-    try {
-      await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
-    } catch (err: unknown) {
-      const message =
-        err instanceof HttpsError
-          ? err.message
-          : "Rate limit exceeded. Please sign in or try again tomorrow.";
-      res.status(429).json({ error: message });
-      return;
+    const bypassRateLimit = isAgentBypassRequest(req.headers["x-tripgen-agent-key"]);
+    if (!bypassRateLimit) {
+      try {
+        await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
+      } catch (err: unknown) {
+        const message =
+          err instanceof HttpsError
+            ? err.message
+            : "Rate limit exceeded. Please sign in or try again tomorrow.";
+        res.status(429).json({ error: message });
+        return;
+      }
     }
 
     const apiKey = geminiApiKey.value();
