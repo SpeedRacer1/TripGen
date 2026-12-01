@@ -1803,6 +1803,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         <TravelNotesSection
           travelTips={selectedOption.travelTips}
           resources={selectedOption.resources}
+          destination={formData.destination}
         />
       </div>
 
