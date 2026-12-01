@@ -1,14 +1,19 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { User, UserSettings } from '../types';
+import { SavedTrip, User, UserSettings } from '../types';
+import { buildPassportMrz, buildPassportStamp, PassportStampData } from '../utils/passportStamps';
+import { PassportStamp } from './PassportStamp';
 import { CheckIcon, SparkIcon } from './ds/EditorialIcons';
 import { SPRING_SNAPPY, SPRING_TACTILE } from './ds/motion';
 
 interface ProfileViewProps {
   currentUser: User | null;
+  savedTrips: SavedTrip[];
   savedTripsCount: number;
   journalsCount: number;
   memoriesCount: number;
+  onOpenTrip: (trip: SavedTrip) => void;
+  onPlanNew: () => void;
   authInput: { email: string; password: string };
   setAuthInput: (next: { email: string; password: string }) => void;
   authError: string | null;
@@ -35,21 +40,16 @@ const TASTE_CHIPS = [
   'Slow mornings',
 ];
 
-const BARCODE_WIDTHS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 1, 2];
-
-const PassportBarcode: React.FC = () => (
-  <div className="flex items-stretch gap-[2px] h-5 select-none" aria-hidden="true">
-    {BARCODE_WIDTHS.map((w, idx) => (
-      <span key={idx} className="bg-ink-900/70 rounded-[0.5px]" style={{ width: `${w}px` }} />
-    ))}
-  </div>
-);
+const STAMPS_PER_PAGE = 6;
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   currentUser,
+  savedTrips,
   savedTripsCount,
   journalsCount,
   memoriesCount,
+  onOpenTrip,
+  onPlanNew,
   authInput,
   setAuthInput,
   authError,
@@ -65,6 +65,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSavePreferences,
 }) => {
   const prefersReduced = useReducedMotion();
+  const [selectedStamp, setSelectedStamp] = useState<PassportStampData | null>(null);
+  const [stampPage, setStampPage] = useState(0);
 
   const initials = currentUser?.displayName
     ? currentUser.displayName.slice(0, 2).toUpperCase()
@@ -75,6 +77,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const passportCode = currentUser?.uid
     ? `TRG-${currentUser.uid.slice(0, 6).toUpperCase()}`
     : 'TRG-GUEST';
+
+  const stamps = useMemo(
+    () => savedTrips.map((trip, idx) => buildPassportStamp(trip, idx)),
+    [savedTrips]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(stamps.length / STAMPS_PER_PAGE));
+  const safePage = Math.min(stampPage, totalPages - 1);
+  const visibleStamps = stamps.slice(
+    safePage * STAMPS_PER_PAGE,
+    safePage * STAMPS_PER_PAGE + STAMPS_PER_PAGE
+  );
+
+  const [mrzLine1, mrzLine2] = useMemo(
+    () => buildPassportMrz(currentUser, passportCode, savedTripsCount),
+    [currentUser, passportCode, savedTripsCount]
+  );
+
+  useEffect(() => {
+    if (!selectedStamp) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedStamp(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedStamp]);
 
   const hasChip = (chip: string) =>
     userSettings.defaultPreferences.toLowerCase().includes(chip.toLowerCase());
@@ -95,28 +123,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto animate-fade-in-up space-y-6">
+    <div className="max-w-4xl mx-auto animate-fade-in-up space-y-6">
       {/* Page Header */}
-      <div className="border-b border-leaf-rule pb-5">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-matcha-deep font-semibold">
-          PASSPORT · MEMBER PROFILE
-        </p>
-        <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900 mt-1">
-          Traveler Profile
-        </h2>
-        <p className="text-ink-700 text-sm mt-1">
-          Your TripGen passport, synced trips, and default travel tastes.
-        </p>
+      <div className="border-b border-leaf-rule pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-matcha-deep font-semibold">
+            MEMBER PROFILE
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900 mt-1">
+            Traveler Passport
+          </h2>
+        </div>
+
+        {currentUser && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="min-h-[44px] px-5 py-2 rounded-full bg-paper-card border border-leaf-rule hover:border-persimmon hover:text-persimmon font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-900 transition-colors self-start sm:self-auto shrink-0"
+          >
+            Sign Out
+          </button>
+        )}
       </div>
 
-      {/* 1. PASSPORT IDENTITY & ACCESS CARD */}
+      {/* 1. OPEN TWO-PAGE PASSPORT SPREAD (OR ACCESS CARD WHEN SIGNED OUT) */}
       <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_14px_34px_-22px_rgba(16,26,18,0.18)] overflow-hidden">
-        {/* Matcha Deep Passport Masthead */}
+        {/* Unified Matcha Deep Masthead */}
         <div className="bg-matcha-deep text-white px-5 sm:px-7 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-acid-mint truncate">
-              {currentUser ? 'TRIPGEN PASSPORT · ACTIVE' : 'TRIPGEN PASSPORT · ACCESS'}
+              {currentUser ? 'TRIPGEN · ED. 01' : 'TRIPGEN · SIGN IN'}
             </span>
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
@@ -131,7 +168,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Sign in to sync your trips &amp; journal
               </h3>
               <p className="text-xs sm:text-sm text-ink-700">
-                Save boarding passes, pin travel memories, and carry your travel tastes across every trip.
+                Collect destination stamps, pin travel memories, and carry your travel tastes across every trip.
               </p>
             </div>
 
@@ -240,70 +277,196 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
         ) : (
-          <>
-            {/* Signed-In Passport Bio Grid */}
-            <div className="p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-16 h-16 rounded-2xl bg-acid-mint border-2 border-matcha-deep/30 text-matcha-deep flex items-center justify-center font-mono text-xl font-bold tracking-wider shrink-0">
-                  {initials}
+          <div className="grid grid-cols-1 md:grid-cols-2 relative">
+            {/* Subtle Center Spine Crease on Desktop */}
+            <div
+              className="hidden md:block absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-7 passport-spine pointer-events-none z-10"
+              aria-hidden="true"
+            />
+
+            {/* LEFT PAGE: BIO DATA + MRZ */}
+            <div className="passport-guilloche p-5 sm:p-7 flex flex-col justify-between gap-5 border-b md:border-b-0 md:border-r border-leaf-rule">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between border-b border-leaf-rule/80 pb-2.5">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-matcha-deep">
+                    IDENTITY
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                    PAGE 01
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-ink-muted font-semibold">
-                    PASSENGER
-                  </p>
-                  <h3 className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-900 truncate">
-                    {currentUser.displayName || 'TripGen Traveler'}
-                  </h3>
-                  <p className="font-mono text-xs text-ink-700 truncate mt-0.5">
-                    {currentUser.email}
-                  </p>
+
+                {/* Portrait Monogram + Fields */}
+                <div className="flex items-start gap-4">
+                  <div className="w-[74px] h-[90px] rounded-2xl bg-acid-mint border-2 border-matcha-deep/30 text-matcha-deep flex flex-col items-center justify-center shrink-0 relative overflow-hidden">
+                    <span className="font-mono text-2xl font-bold tracking-wider">{initials}</span>
+                    <span className="font-mono text-[9px] uppercase tracking-widest mt-1 opacity-75">
+                      VERIFIED
+                    </span>
+                    <span
+                      className="absolute -bottom-2 -right-2 w-9 h-9 rounded-full border border-dashed border-matcha-deep/30 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 flex-1 min-w-0">
+                    <div className="col-span-2">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                        Traveler
+                      </p>
+                      <h3 className="text-xl font-sans font-semibold tracking-tight text-ink-900 truncate mt-0.5">
+                        {currentUser.displayName || 'TripGen Traveler'}
+                      </h3>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                        Email
+                      </p>
+                      <p className="font-mono text-xs text-ink-700 truncate mt-0.5">
+                        {currentUser.email}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact Stats Tiles */}
+                <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-dashed border-leaf-rule">
+                  <div className="rounded-2xl bg-cream-canvas/85 border border-leaf-rule/70 px-3 py-2.5">
+                    <div className="font-mono text-lg font-semibold text-ink-900">
+                      {savedTripsCount}
+                    </div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Trips
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-cream-canvas/85 border border-leaf-rule/70 px-3 py-2.5">
+                    <div className="font-mono text-lg font-semibold text-ink-900">
+                      {journalsCount}
+                    </div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Journals
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-cream-canvas/85 border border-leaf-rule/70 px-3 py-2.5">
+                    <div className="font-mono text-lg font-semibold text-ink-900">
+                      {memoriesCount}
+                    </div>
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                      Memories
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="min-h-[44px] px-5 py-2 rounded-full bg-cream-canvas border border-leaf-rule hover:border-persimmon hover:text-persimmon font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-900 transition-colors self-start sm:self-center shrink-0"
-              >
-                Sign Out
-              </button>
+              {/* Authentic Machine-Readable Zone (MRZ) */}
+              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule px-3.5 py-2.5 overflow-hidden">
+                <p className="font-mono text-[10px] sm:text-[10.5px] leading-relaxed tracking-[0.1em] sm:tracking-[0.13em] text-ink-700/85 whitespace-nowrap overflow-hidden">
+                  <span className="block truncate">{mrzLine1}</span>
+                  <span className="block truncate">{mrzLine2}</span>
+                </p>
+              </div>
             </div>
 
-            {/* Perforated Passport Stats Stub */}
-            <div className="relative flex items-center" aria-hidden="true">
-              <div className="w-3.5 h-6 rounded-r-full bg-cream-canvas border-y border-r border-leaf-rule -ml-px" />
-              <div className="flex-1 border-t border-dashed border-leaf-rule" />
-              <div className="w-3.5 h-6 rounded-l-full bg-cream-canvas border-y border-l border-leaf-rule -mr-px" />
-            </div>
-
-            <div className="px-6 sm:px-7 py-4 bg-cream-canvas/55 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-6 sm:gap-8">
-                <div>
-                  <div className="font-mono text-lg font-semibold text-ink-900">{savedTripsCount}</div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                    Saved Trips
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-lg font-semibold text-ink-900">{journalsCount}</div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                    Journals
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-lg font-semibold text-ink-900">{memoriesCount}</div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                    Memories
-                  </div>
+            {/* RIGHT PAGE: ENTRY STAMPS */}
+            <div className="passport-visa-page p-5 sm:p-7 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between border-b border-leaf-rule/80 pb-2.5">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-700">
+                  ENTRY STAMPS
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                    PAGE {String(safePage + 2).padStart(2, '0')}
+                  </span>
+                  {totalPages > 1 && (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setStampPage((p) => Math.max(0, p - 1))}
+                        disabled={safePage === 0}
+                        aria-label="Previous stamp page"
+                        className="w-11 h-11 rounded-full border border-leaf-rule bg-paper-card text-ink-900 text-xs font-mono hover:border-matcha-deep disabled:opacity-40 flex items-center justify-center transition-colors"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStampPage((p) => Math.min(totalPages - 1, p + 1))}
+                        disabled={safePage >= totalPages - 1}
+                        aria-label="Next stamp page"
+                        className="w-11 h-11 rounded-full border border-leaf-rule bg-paper-card text-ink-900 text-xs font-mono hover:border-matcha-deep disabled:opacity-40 flex items-center justify-center transition-colors"
+                      >
+                        →
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-              <PassportBarcode />
+
+              {stamps.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-6 gap-3">
+                  <div className="w-24 h-24 rounded-full border-2 border-dashed border-leaf-rule flex flex-col items-center justify-center text-ink-muted">
+                    <span className="font-mono text-[10px] uppercase tracking-widest">NO STAMPS</span>
+                    <span className="font-mono text-xs mt-0.5">YET</span>
+                  </div>
+                  <p className="font-serif italic text-sm text-ink-700 max-w-xs">
+                    Save your first itinerary to earn a custom destination ink stamp.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onPlanNew}
+                    className="min-h-[44px] px-5 py-2 rounded-full bg-persimmon hover:bg-persimmon-hover text-white text-xs font-semibold transition-colors shadow-sm"
+                  >
+                    Plan Your Trip
+                  </button>
+                </div>
+              ) : (
+                <div
+                  key={safePage}
+                  className="flex flex-wrap items-center justify-center gap-3.5 py-2 min-h-[210px]"
+                >
+                  {visibleStamps.map((stamp, idx) => (
+                    <PassportStamp
+                      key={stamp.tripId}
+                      stamp={stamp}
+                      index={idx}
+                      compact
+                      onSelect={setSelectedStamp}
+                    />
+                  ))}
+
+                  {safePage === totalPages - 1 && (
+                    <button
+                      type="button"
+                      onClick={onPlanNew}
+                      className="w-[104px] h-[88px] rounded-2xl border-2 border-dashed border-leaf-rule hover:border-matcha-deep hover:bg-paper-card/80 text-ink-muted hover:text-matcha-deep flex flex-col items-center justify-center gap-1 transition-colors"
+                    >
+                      <span className="text-lg leading-none" aria-hidden="true">
+                        +
+                      </span>
+                      <span className="font-mono text-[10px] uppercase tracking-wider font-semibold">
+                        Next Trip
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t border-dashed border-leaf-rule text-xs text-ink-muted">
+                <span className="font-serif italic">
+                  {stamps.length > 0 ? 'Tap any stamp to open its itinerary' : 'Ready for takeoff'}
+                </span>
+                {stamps.length > 0 && (
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-matcha-deep font-semibold">
+                    {stamps.length} COLLECTED
+                  </span>
+                )}
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
 
-      {/* 2. TRAVEL TASTES & DEFAULT NOTES (BAGGAGE PREFERENCE TAG) */}
+      {/* 2. DEFAULT TRAVEL TASTES (UNIFIED CARD SHELL) */}
       <motion.div
         whileHover={prefersReduced ? undefined : { y: -2 }}
         transition={SPRING_TACTILE}
@@ -387,6 +550,81 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
         </div>
       </motion.div>
+
+      {/* STAMP DETAIL MODAL */}
+      {selectedStamp && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stamp-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/45 backdrop-blur-[2px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedStamp(null);
+          }}
+        >
+          <div className="bg-paper-card rounded-3xl border border-leaf-rule max-w-md w-full overflow-hidden shadow-2xl">
+            <div className="bg-matcha-deep text-white px-5 py-3.5 flex items-center justify-between">
+              <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-acid-mint font-semibold">
+                STAMP DETAILS · {selectedStamp.code}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedStamp(null)}
+                aria-label="Close stamp details"
+                className="min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 text-xl transition-colors"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div className="flex items-center gap-4">
+                <div className="shrink-0">
+                  <PassportStamp stamp={selectedStamp} compact interactive={false} />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
+                    {selectedStamp.country} · {selectedStamp.days} DAYS
+                  </p>
+                  <h3
+                    id="stamp-modal-title"
+                    className="text-lg font-sans font-semibold text-ink-900 leading-snug"
+                  >
+                    {selectedStamp.title}
+                  </h3>
+                  <p className="font-mono text-xs text-ink-muted truncate">
+                    {selectedStamp.routeLabel}
+                  </p>
+                  <p className="font-mono text-[11px] text-ink-muted">
+                    Stamped {selectedStamp.dateLabel}
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-leaf-rule flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStamp(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-cream-canvas border border-leaf-rule hover:border-matcha-deep text-ink-900 text-xs font-semibold transition-colors"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetTrip = selectedStamp.trip;
+                    setSelectedStamp(null);
+                    onOpenTrip(targetTrip);
+                  }}
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-persimmon hover:bg-persimmon-hover text-white text-xs font-semibold transition-colors shadow-sm"
+                >
+                  Open Itinerary →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
