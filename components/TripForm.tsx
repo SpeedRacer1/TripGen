@@ -17,6 +17,7 @@ import {
   formatShortDate,
 } from './DateRangePicker';
 import { BookingImportModal } from './BookingImportModal';
+import { trackEvent } from '../services/analyticsService';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -112,6 +113,14 @@ export const TripForm: React.FC<TripFormProps> = ({
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [showImportModal, setShowImportModal] = useState(false);
   const [importedBadges, setImportedBadges] = useState<string[]>([]);
+  const [hasTrackedFormStart, setHasTrackedFormStart] = useState(false);
+
+  useEffect(() => {
+    if (!hasTrackedFormStart && (formData.destination.trim().length > 0 || Boolean(formData.startDate) || Boolean(formData.endDate))) {
+      setHasTrackedFormStart(true);
+      trackEvent('trip_form_started');
+    }
+  }, [hasTrackedFormStart, formData.destination, formData.startDate, formData.endDate]);
 
   const selectedPace: TripPace = formData.pace || 'Balanced';
   const selectedBudget: TripBudget = formData.budget || 'Mid-Range';
