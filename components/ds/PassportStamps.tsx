@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { SPRING_TACTILE } from './motion';
 
@@ -10,6 +10,8 @@ export interface PassportStampItem {
   shape: 'circle' | 'rect' | 'octagon' | 'oval';
   ink: 'persimmon' | 'matcha' | 'ink';
   rotation: number;
+  photoRotation: number;
+  imageUrl: string;
 }
 
 export const PASSPORT_STAMPS: PassportStampItem[] = [
@@ -20,7 +22,10 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     days: '7 DAYS',
     shape: 'circle',
     ink: 'persimmon',
-    rotation: -2.5,
+    rotation: -2,
+    photoRotation: 3,
+    imageUrl:
+      'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?q=80&w=400&auto=format&fit=crop',
   },
   {
     destination: 'Lisbon & Porto',
@@ -29,7 +34,10 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     days: '6 DAYS',
     shape: 'rect',
     ink: 'matcha',
-    rotation: 2,
+    rotation: 1.8,
+    photoRotation: -3,
+    imageUrl:
+      'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?q=80&w=400&auto=format&fit=crop',
   },
   {
     destination: 'Amalfi Coast',
@@ -38,7 +46,10 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     days: '5 DAYS',
     shape: 'octagon',
     ink: 'ink',
-    rotation: 2.5,
+    rotation: 2,
+    photoRotation: -2.5,
+    imageUrl:
+      'https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?q=80&w=400&auto=format&fit=crop',
   },
   {
     destination: 'Rome & London',
@@ -47,7 +58,10 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     days: '8 DAYS',
     shape: 'oval',
     ink: 'matcha',
-    rotation: -2,
+    rotation: -1.8,
+    photoRotation: 2.5,
+    imageUrl:
+      'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=400&auto=format&fit=crop',
   },
 ];
 
@@ -57,30 +71,29 @@ const INK_STYLES = {
     ring: 'border-persimmon/35',
     text: 'text-persimmon',
     bgActive: 'bg-persimmon-soft/75',
-    bgIdle: 'bg-paper-card/70 hover:bg-persimmon-soft/35',
+    bgIdle: 'bg-paper-card/80 hover:bg-persimmon-soft/35',
   },
   matcha: {
     border: 'border-matcha-deep/80',
     ring: 'border-matcha-deep/35',
     text: 'text-matcha-deep',
     bgActive: 'bg-acid-mint/70',
-    bgIdle: 'bg-paper-card/70 hover:bg-acid-mint/35',
+    bgIdle: 'bg-paper-card/80 hover:bg-acid-mint/35',
   },
   ink: {
     border: 'border-ink-900/75',
     ring: 'border-ink-900/30',
     text: 'text-ink-900',
     bgActive: 'bg-matcha-inset',
-    bgIdle: 'bg-paper-card/70 hover:bg-matcha-inset/60',
+    bgIdle: 'bg-paper-card/80 hover:bg-matcha-inset/60',
   },
 };
 
 const StampEmblem: React.FC<{ shape: PassportStampItem['shape']; className?: string }> = ({
   shape,
-  className = 'w-7 h-7',
+  className = 'w-6 h-6',
 }) => {
   if (shape === 'circle') {
-    // Minimalist Torii gate for Japan
     return (
       <svg className={className} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M5 9c3.5 1.2 18.5 1.2 22 0" />
@@ -90,7 +103,6 @@ const StampEmblem: React.FC<{ shape: PassportStampItem['shape']; className?: str
     );
   }
   if (shape === 'rect') {
-    // Minimalist Lisbon tram / archway
     return (
       <svg className={className} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="8" y="8" width="16" height="14" rx="3" />
@@ -99,7 +111,6 @@ const StampEmblem: React.FC<{ shape: PassportStampItem['shape']; className?: str
     );
   }
   if (shape === 'octagon') {
-    // Minimalist Mediterranean sun & sea waves for Amalfi
     return (
       <svg className={className} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M11 17a5 5 0 0 1 10 0" />
@@ -109,7 +120,6 @@ const StampEmblem: React.FC<{ shape: PassportStampItem['shape']; className?: str
       </svg>
     );
   }
-  // Minimalist European arch / colonnade for Rome & London
   return (
     <svg className={className} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 24h20M8 24V12a8 8 0 0 1 16 0v12" />
@@ -128,10 +138,10 @@ export const PassportStampGrid: React.FC<PassportStampGridProps> = ({
   onSelect,
 }) => {
   const prefersReduced = useReducedMotion();
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   return (
     <div className="relative rounded-3xl border border-leaf-rule bg-paper-card/65 p-4 sm:p-5 overflow-hidden">
-      {/* Subtle passport-page security hairline watermark */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-2 rounded-[20px] border border-dashed border-leaf-rule/70"
@@ -150,11 +160,12 @@ export const PassportStampGrid: React.FC<PassportStampGridProps> = ({
         {PASSPORT_STAMPS.map((stamp) => {
           const style = INK_STYLES[stamp.ink];
           const isSelected = selectedDestination === stamp.destination;
+          const imgFailed = failedImages[stamp.destination];
           const radiusCls =
             stamp.shape === 'circle'
-              ? 'rounded-[28px]'
+              ? 'rounded-[26px]'
               : stamp.shape === 'oval'
-                ? 'rounded-[24px]'
+                ? 'rounded-[22px]'
                 : 'rounded-2xl';
 
           return (
@@ -174,35 +185,73 @@ export const PassportStampGrid: React.FC<PassportStampGridProps> = ({
               whileHover={prefersReduced ? undefined : { rotate: 0, scale: 1.03 }}
               whileTap={prefersReduced ? undefined : { scale: 0.95 }}
               transition={SPRING_TACTILE}
-              className={`group relative text-left p-3.5 border-2 ${radiusCls} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
+              className={`group relative text-left p-3 sm:p-3.5 border-2 ${radiusCls} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
                 style.border
               } ${isSelected ? `${style.bgActive} shadow-md` : style.bgIdle}`}
             >
-              {/* Inner double-stamp ink border */}
+              {/* Inner double-stamp dashed ink ring */}
               <div
                 aria-hidden="true"
                 className={`pointer-events-none absolute inset-1 border border-dashed ${style.ring} ${
-                  stamp.shape === 'circle' ? 'rounded-[22px]' : 'rounded-xl'
+                  stamp.shape === 'circle' ? 'rounded-[20px]' : 'rounded-xl'
                 }`}
               />
 
-              <div className="relative z-10 flex flex-col justify-between min-h-[104px] gap-2">
-                <div className="flex items-start justify-between gap-1">
-                  <div>
-                    <p className={`font-mono text-[9px] uppercase tracking-[0.16em] font-semibold ${style.text}`}>
+              <div className="relative z-10 flex flex-col justify-between min-h-[116px] gap-2.5">
+                {/* Top row: Country + Days on left, Miniature Postal/Visa Photo Vignette on right */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 pt-0.5">
+                    <p className={`font-mono text-[9px] uppercase tracking-[0.15em] font-semibold truncate ${style.text}`}>
                       {stamp.country}
                     </p>
-                    <p className="font-mono text-[10px] text-ink-muted font-medium">
+                    <p className="font-mono text-[10px] text-ink-muted font-medium mt-0.5">
                       {stamp.days}
                     </p>
                   </div>
-                  <span className={`${style.text} opacity-90`}>
-                    <StampEmblem shape={stamp.shape} className="w-7 h-7" />
-                  </span>
+
+                  {/* Framed Miniature Destination Photo Vignette + Postmark Ring */}
+                  <div
+                    className="relative shrink-0"
+                    style={
+                      prefersReduced
+                        ? undefined
+                        : { transform: `rotate(${stamp.photoRotation}deg)` }
+                    }
+                  >
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border-2 border-paper-card shadow-sm bg-matcha-inset ring-1 ring-leaf-rule">
+                      {!imgFailed ? (
+                        <img
+                          src={stamp.imageUrl}
+                          alt={stamp.destination}
+                          onError={() =>
+                            setFailedImages((prev) => ({
+                              ...prev,
+                              [stamp.destination]: true,
+                            }))
+                          }
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className={`w-full h-full flex items-center justify-center ${style.text}`}>
+                          <StampEmblem shape={stamp.shape} className="w-6 h-6" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Tiny ink postmark circle kissing the bottom-left corner of the vignette */}
+                    <span
+                      aria-hidden="true"
+                      className={`-bottom-1.5 -left-1.5 absolute w-5 h-5 rounded-full bg-paper-card border ${style.border} flex items-center justify-center shadow-xs ${style.text}`}
+                    >
+                      <StampEmblem shape={stamp.shape} className="w-3 h-3" />
+                    </span>
+                  </div>
                 </div>
 
-                <div className="pt-1 border-t border-current/15">
-                  <p className="font-serif text-base sm:text-[17px] text-ink-900 leading-tight font-medium">
+                {/* Bottom row: Destination & IATA stamp code */}
+                <div className="pt-1.5 border-t border-current/15">
+                  <p className="font-serif text-[15px] sm:text-[17px] text-ink-900 leading-tight font-medium">
                     {stamp.destination}
                   </p>
                   <p className={`font-mono text-[10px] uppercase tracking-[0.14em] font-semibold mt-0.5 ${style.text}`}>
