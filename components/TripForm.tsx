@@ -29,6 +29,7 @@ import {
   PinIcon,
   UploadIcon,
 } from './ds/EditorialIcons';
+import { toIata } from '../utils/iata';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -445,38 +446,6 @@ export const TripForm: React.FC<TripFormProps> = ({
 
   const prefersReduced = useReducedMotion();
   const [showNotes, setShowNotes] = useState<boolean>(() => Boolean(formData.preferences?.trim()));
-
-  const CITY_IATA: Record<string, string> = {
-    tokyo: 'TYO',
-    kyoto: 'KYO',
-    osaka: 'OSA',
-    lisbon: 'LIS',
-    porto: 'OPO',
-    rome: 'ROM',
-    london: 'LON',
-    amalfi: 'NAP',
-    'amalfi coast': 'NAP',
-    paris: 'PAR',
-    banff: 'YYC',
-    'banff national park': 'YYC',
-    newyork: 'NYC',
-    'new york': 'NYC',
-    barcelona: 'BCN',
-    madrid: 'MAD',
-    florence: 'FLR',
-    venice: 'VCE',
-    seoul: 'SEL',
-    bali: 'DPS',
-    sydney: 'SYD',
-  };
-
-  const toIata = (raw: string, fallback: string): string => {
-    const clean = raw.trim().toLowerCase();
-    if (!clean) return fallback;
-    if (CITY_IATA[clean]) return CITY_IATA[clean];
-    const letters = clean.replace(/[^a-z]/g, '');
-    return (letters.slice(0, 3) || fallback).toUpperCase();
-  };
 
   const routeOrigin = isMultiCity
     ? {
