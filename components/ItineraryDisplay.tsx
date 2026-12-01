@@ -13,14 +13,13 @@ import { swapActivity } from '../services/geminiService';
 import L from 'leaflet';
 import * as XLSX from 'xlsx';
 import { trackEvent } from '../services/analyticsService';
-import { TiltPostcard } from './ds/TiltPostcard';
 import { ShimmerFolio } from './ds/ShimmerFolio';
 import { TravelNotesSection } from './TravelNotesSection';
+import { ShareDispatchModal } from './ShareDispatchModal';
 import {
   BookmarkIcon,
   CameraIcon,
   CheckIcon,
-  CopyIcon,
   PinIcon,
   TrainIcon,
 } from './ds/EditorialIcons';
@@ -703,33 +702,6 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     XLSX.writeFile(wb, `${selectedOption.tripTitle.substring(0, 20)}_Plan.xlsx`);
     trackEvent('trip_exported');
     setToastMessage('Excel file downloaded');
-  };
-
-  const copyShareLink = () => {
-    navigator.clipboard.writeText(generatedLink).then(() => setToastMessage('Link copied to clipboard!'));
-  };
-
-  const shareViaNative = () => {
-    if (navigator.share) {
-      navigator
-        .share({
-          title: selectedOption.tripTitle,
-          text: `Check out this trip to ${formData.destination}!`,
-          url: generatedLink,
-        })
-        .catch(console.error);
-    } else {
-      setToastMessage('Share not supported on this device');
-    }
-  };
-
-  const shareViaWhatsApp = () => {
-    const text = `Check out this trip to ${formData.destination}: ${generatedLink}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-  };
-
-  const shareViaMessenger = () => {
-    window.location.href = `fb-messenger://share/?link=${encodeURIComponent(generatedLink)}`;
   };
 
   // Unique Visual Highlights carrying dayIndex so clicking jumps straight to that day
@@ -1942,171 +1914,71 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         </div>
       )}
 
-      {/* Share & Refine Modals */}
-      {(showShareModal || showRefineModal) && (
+      {/* Share Postcard Dispatch Modal */}
+      {showShareModal && (
+        <ShareDispatchModal
+          tripTitle={selectedOption.tripTitle}
+          destination={formData.destination}
+          formData={formData}
+          schedule={schedule}
+          heroPhotoUrl={uniqueHighlights[0]?.activity?.photoUrl || null}
+          generatedLink={generatedLink}
+          isGeneratingLink={isGeneratingLink}
+          onClose={() => setShowShareModal(false)}
+          onToast={(msg) => {
+            setToastMessage(msg);
+            setTimeout(() => setToastMessage(null), 2400);
+          }}
+        />
+      )}
+
+      {/* Refine Itinerary Modal */}
+      {showRefineModal && (
         <div
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              setShowShareModal(false);
               setShowRefineModal(false);
             }
           }}
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink-900/60 backdrop-blur-sm animate-fade-in-up"
         >
           <div className="bg-paper-card p-6 sm:p-8 rounded-3xl shadow-2xl max-w-md w-full relative border border-leaf-rule">
-            {showShareModal ? (
-              <div className="space-y-5">
-                <div className="text-center">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
-                    POSTCARD DISPATCH
-                  </p>
-                  <h3 data-testid="share-modal-heading" className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mt-0.5">
-                    Share Itinerary
-                  </h3>
-                </div>
-
-                <TiltPostcard
-                  title={selectedOption.tripTitle}
-                  subtitle={`${schedule.length} days · Curated stops & verified routes`}
-                  routeStamp={formData.destination.toUpperCase()}
-                  metaStamp={`${schedule.length} DAYS`}
-                  imageUrl={uniqueHighlights[0]?.activity?.photoUrl || null}
-                />
-
-                {isGeneratingLink ? (
-                  <div className="flex flex-col items-center justify-center py-4">
-                    <div className="animate-spin rounded-full h-7 w-7 border-2 border-leaf-rule border-t-persimmon mb-3" />
-                    <p className="font-mono text-xs text-ink-muted uppercase tracking-widest">
-                      Preparing dispatch link...
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="bg-cream-canvas p-3 rounded-2xl text-xs text-ink-700 break-all font-mono border border-leaf-rule">
-                      {generatedLink}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={copyShareLink}
-                        aria-label="Copy share link"
-                        className="min-h-[44px] px-4 py-2.5 rounded-full bg-persimmon text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-persimmon-hover transition-colors"
-                      >
-                        <CopyIcon className="w-4 h-4" />
-                        Copy Link
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const summaryLines = [
-                            `${selectedOption.tripTitle} (${formData.destination})`,
-                            ...schedule.slice(0, 5).map((d) => {
-                              const lead = d.morning?.[0]?.title || d.afternoon?.[0]?.title || d.evening?.[0]?.title || 'Explore';
-                              return `• ${d.day}: ${lead}`;
-                            }),
-                            '',
-                            generatedLink,
-                          ].join('\n');
-                          navigator.clipboard?.writeText(summaryLines).catch(() => {});
-                          setToastMessage('Editorial summary copied!');
-                          setTimeout(() => setToastMessage(null), 2400);
-                        }}
-                        aria-label="Copy editorial summary"
-                        className="min-h-[44px] px-4 py-2.5 rounded-full bg-matcha-deep text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-matcha-hover transition-colors"
-                      >
-                        <CheckIcon className="w-4 h-4" />
-                        Copy Summary
-                      </button>
-                    </div>
-
-                    <div className="flex justify-center gap-4 pt-1">
-                      <button
-                        type="button"
-                        onClick={shareViaWhatsApp}
-                        aria-label="Share via WhatsApp"
-                        className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
-                        title="Share via WhatsApp"
-                      >
-                        <svg className="w-6 h-6 text-[#25D366]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.008-.57-.008-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />
-                        </svg>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={shareViaMessenger}
-                        aria-label="Share via Messenger"
-                        className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
-                        title="Share via Messenger"
-                      >
-                        <svg className="w-6 h-6 text-[#0084FF]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <path d="M12 2C6.486 2 2 6.132 2 11.235c0 2.903 1.667 5.503 4.295 7.172.22.14.373.375.373.65v2.175a.69.69 0 001.07.575l2.766-1.758a.986.986 0 01.536-.157c.307.03.62.046.938.046 5.514 0 10-4.133 10-9.235C22 6.132 17.514 2 12 2zm1.26 12.355l-2.455-2.614-4.782 2.62c-.528.29-1.127-.406-.777-.905l5.05-7.203c.27-.384.79-.475 1.166-.204l2.454 1.766 4.67-2.558c.535-.292 1.134.42.775.922l-4.99 6.966a.822.822 0 01-1.11.21z" />
-                        </svg>
-                      </button>
-
-                      {typeof navigator !== 'undefined' && !!navigator.share && (
-                        <button
-                          type="button"
-                          onClick={shareViaNative}
-                          aria-label="More share options"
-                          className="min-w-[48px] min-h-[48px] rounded-full bg-cream-canvas border border-leaf-rule flex items-center justify-center hover:border-matcha-deep transition-colors"
-                          title="More Options"
-                        >
-                          <svg className="w-5 h-5 text-ink-900" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z" />
-                          </svg>
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowShareModal(false)}
-                      className="w-full min-h-[44px] text-ink-muted font-mono text-xs uppercase tracking-widest hover:text-ink-900 transition-colors"
-                    >
-                      Close
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
-                  EDIT EDITION
-                </p>
-                <h3 className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mt-0.5 mb-2">Refine Itinerary</h3>
-                <p className="text-xs text-ink-muted mb-4">
-                  Pinned stops stay locked unless you ask to change them.
-                </p>
-                <textarea
-                  value={refineText}
-                  onChange={(e) => setRefineText(e.target.value)}
-                  className="w-full bg-cream-canvas border border-leaf-rule p-4 rounded-2xl text-base text-ink-900 placeholder:text-ink-muted mb-4 focus:border-matcha-deep focus:bg-white outline-none transition-colors"
-                  placeholder="e.g. Fewer museums, more neighborhood cafés and scenic walks..."
-                  rows={4}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    onRefine(refineText);
-                    setShowRefineModal(false);
-                    setRefineText('');
-                  }}
-                  className="w-full min-h-[48px] bg-persimmon text-white py-3.5 rounded-full font-semibold text-sm hover:bg-persimmon-hover transition-colors mb-2"
-                >
-                  Update Itinerary
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowRefineModal(false)}
-                  className="w-full min-h-[44px] text-ink-muted font-mono text-xs uppercase tracking-widest hover:text-ink-900 transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-matcha-deep font-semibold">
+                EDIT EDITION
+              </p>
+              <h3 className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mt-0.5 mb-2">
+                Refine Itinerary
+              </h3>
+              <p className="text-xs text-ink-muted mb-4">
+                Pinned stops stay locked unless you ask to change them.
+              </p>
+              <textarea
+                value={refineText}
+                onChange={(e) => setRefineText(e.target.value)}
+                className="w-full bg-cream-canvas border border-leaf-rule p-4 rounded-2xl text-base text-ink-900 placeholder:text-ink-muted mb-4 focus:border-matcha-deep focus:bg-white outline-none transition-colors"
+                placeholder="e.g. Fewer museums, more neighborhood cafés and scenic walks..."
+                rows={4}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onRefine(refineText);
+                  setShowRefineModal(false);
+                  setRefineText('');
+                }}
+                className="w-full min-h-[48px] bg-persimmon text-white py-3.5 rounded-full font-semibold text-sm hover:bg-persimmon-hover transition-colors mb-2"
+              >
+                Update Itinerary
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRefineModal(false)}
+                className="w-full min-h-[44px] text-ink-muted font-mono text-xs uppercase tracking-widest hover:text-ink-900 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
