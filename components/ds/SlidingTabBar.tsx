@@ -56,7 +56,9 @@ export function SlidingTabBar<T extends string = string>({
               )}
               <span className="relative z-10 flex flex-col items-center gap-0.5">
                 {item.icon}
-                <span className="leading-none">{item.label}</span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] font-semibold leading-none">
+                  {item.label}
+                </span>
               </span>
             </button>
           );
@@ -78,7 +80,7 @@ export function SlidingTabBar<T extends string = string>({
             aria-current={isActive ? 'page' : undefined}
             aria-label={item.ariaLabel || item.label}
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-full text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
+            className={`relative inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-full font-mono text-xs uppercase tracking-[0.1em] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep ${
               isActive ? 'text-white' : 'text-ink-700 hover:text-ink-900'
             }`}
           >

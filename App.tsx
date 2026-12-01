@@ -684,7 +684,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setView('ACCOUNT')}
-                className="min-h-[44px] px-3.5 py-2 rounded-full bg-paper-card border border-leaf-rule text-xs font-medium text-ink-900 hover:border-matcha-deep transition-colors truncate max-w-[160px]"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-paper-card border border-leaf-rule font-mono text-xs uppercase tracking-[0.1em] font-semibold text-ink-900 hover:border-matcha-deep transition-colors truncate max-w-[160px]"
               >
                 {currentUser.email?.split('@')[0] || 'Account'}
               </button>
@@ -692,7 +692,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setView('ACCOUNT')}
-                className="min-h-[44px] px-4 py-2 rounded-full bg-paper-card border border-leaf-rule text-xs font-semibold text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-paper-card border border-leaf-rule font-mono text-xs uppercase tracking-[0.12em] font-semibold text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 transition-colors"
               >
                 Sign In
               </button>
