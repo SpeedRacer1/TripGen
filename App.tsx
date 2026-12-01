@@ -658,9 +658,9 @@ const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setView('HOME')}
-            className="flex items-baseline gap-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep rounded-lg px-1"
+            className="flex items-center gap-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep rounded-lg px-1"
           >
-            <span className="font-serif italic text-2xl font-medium text-ink-900 tracking-tight">
+            <span className="font-mono text-base sm:text-lg font-semibold uppercase tracking-[0.18em] text-ink-900">
               TripGen
             </span>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 rounded-full bg-acid-mint text-matcha-deep font-semibold">
@@ -1078,7 +1078,9 @@ const App: React.FC = () => {
       {isSharedView && (
         <div className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 right-4 md:left-1/2 md:-translate-x-1/2 md:max-w-2xl rounded-3xl bg-ink-900 text-paper-card px-5 py-4 z-50 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xl border border-matcha-deep">
           <div className="text-center sm:text-left">
-            <p className="font-serif italic text-lg text-acid-mint leading-none">TripGen</p>
+            <p className="font-mono text-sm font-semibold uppercase tracking-[0.18em] text-acid-mint leading-none">
+              TripGen
+            </p>
             <p className="text-xs text-white/80 mt-1">
               Inspired by this itinerary? Compose your own in moments.
             </p>
