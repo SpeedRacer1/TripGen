@@ -1,0 +1,28 @@
+name: Sync GA4 Metrics to Weekly Scorecard
+
+on:
+  schedule:
+    # Daily at 14:00 UTC (6:00 AM PT / 7:00 AM PDT)
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-ga4:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync GA4 daily traffic and funnel events to Weekly Scorecard
+        env:
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GCP_SCORECARD_SA_JSON: ${{ secrets.GCP_SCORECARD_SA_JSON }}
+        run: node scripts/sync-ga4-scorecard.mjs
