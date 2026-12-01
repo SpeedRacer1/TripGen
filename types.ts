@@ -120,6 +120,7 @@ export interface JournalEntry {
   id: string;
   timestamp: number;
   text: string;
+  mood?: string;
   image?: string; // Firebase Storage URL (or legacy Base64 string)
   location?: {
     lat: number;

@@ -40,6 +40,22 @@ interface SuggestedStop {
   lng: number;
 }
 
+interface PlaceSearchResult {
+  id: string;
+  name: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+}
+
+const MEMORY_VIBES = [
+  'Favorite',
+  'Food & Drink',
+  'Hidden Gem',
+  'Scenic',
+  'Wander',
+] as const;
+
 const BARCODE_WIDTHS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1];
 
 const MemoryBarcode: React.FC = () => (
@@ -55,6 +71,130 @@ function formatMemoryDate(ts: number): string {
     month: 'short',
     day: 'numeric',
   });
+}
+
+function formatChapterDate(ts: number): string {
+  return new Date(ts).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function getDateChapterKey(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function formatTimeOfDay(ts: number): string {
+  const hour = new Date(ts).getHours();
+  if (hour >= 5 && hour < 12) return 'MORNING';
+  if (hour >= 12 && hour < 17) return 'AFTERNOON';
+  if (hour >= 17 && hour < 21) return 'EVENING';
+  return 'LATE NIGHT';
+}
+
+function formatShortCoords(lat: number, lng: number): string {
+  const latDir = lat >= 0 ? 'N' : 'S';
+  const lngDir = lng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(3)}°${latDir} ${Math.abs(lng).toFixed(3)}°${lngDir}`;
+}
+
+async function searchPlacesOnMap(
+  query: string,
+  bias?: { lat: number; lng: number } | null
+): Promise<PlaceSearchResult[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  // Primary: Photon (Komoot) — fast OSM typeahead with native lat/lon bias
+  try {
+    const params = new URLSearchParams({ q: trimmed, limit: '5', lang: 'en' });
+    if (bias && Number.isFinite(bias.lat) && Number.isFinite(bias.lng)) {
+      params.set('lat', bias.lat.toFixed(4));
+      params.set('lon', bias.lng.toFixed(4));
+    }
+    const res = await fetch(`https://photon.komoot.io/api/?${params.toString()}`);
+    if (res.ok) {
+      const data = await res.json();
+      const features = Array.isArray(data?.features) ? data.features : [];
+      const mapped: PlaceSearchResult[] = features
+        .map((f: any, idx: number) => {
+          const coords = f?.geometry?.coordinates;
+          const props = f?.properties || {};
+          if (!Array.isArray(coords) || coords.length < 2) return null;
+          const lng = Number(coords[0]);
+          const lat = Number(coords[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          const name =
+            props.name ||
+            props.street ||
+            props.city ||
+            props.country ||
+            trimmed;
+          const subtitle = [props.district || props.street, props.city || props.state, props.country]
+            .filter((part) => part && part !== name)
+            .slice(0, 3)
+            .join(', ');
+          return {
+            id: `photon-${props.osm_id || idx}-${lat.toFixed(4)}`,
+            name,
+            subtitle: subtitle || formatShortCoords(lat, lng),
+            lat,
+            lng,
+          };
+        })
+        .filter(Boolean) as PlaceSearchResult[];
+      const seen = new Set<string>();
+      const deduped = mapped.filter((item) => {
+        const key = `${item.name.toLowerCase()}|${item.subtitle.toLowerCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (deduped.length > 0) return deduped;
+    }
+  } catch {
+    // Fall through to Nominatim
+  }
+
+  // Fallback: OpenStreetMap Nominatim
+  try {
+    const params = new URLSearchParams({
+      q: trimmed,
+      format: 'json',
+      limit: '5',
+      addressdetails: '1',
+    });
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+    const items = await res.json();
+    if (!Array.isArray(items)) return [];
+    return items
+      .map((item: any, idx: number) => {
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const parts = String(item.display_name || '')
+          .split(',')
+          .map((s: string) => s.trim())
+          .filter(Boolean);
+        const name = item.name || parts[0] || trimmed;
+        const subtitle = parts.slice(1, 4).join(', ') || formatShortCoords(lat, lng);
+        return {
+          id: `nom-${item.place_id || idx}`,
+          name,
+          subtitle,
+          lat,
+          lng,
+        };
+      })
+      .filter(Boolean) as PlaceSearchResult[];
+  } catch {
+    return [];
+  }
 }
 
 function getSuggestedStopsFromTrip(trip?: SavedTrip): SuggestedStop[] {
@@ -109,6 +249,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
 
   // Inline Quick Memory Composer state
   const [journalText, setJournalText] = useState('');
+  const [journalMood, setJournalMood] = useState<string | null>(null);
   const [journalImagePreview, setJournalImagePreview] = useState<string | null>(null);
   const [journalImageFile, setJournalImageFile] = useState<File | null>(null);
   const [journalLocation, setJournalLocation] = useState<{
@@ -121,10 +262,18 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
   const [hoveredEntryId, setHoveredEntryId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  // Memory Map Place Search state
+  const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [mapSearchResults, setMapSearchResults] = useState<PlaceSearchResult[]>([]);
+  const [isSearchingPlace, setIsSearchingPlace] = useState(false);
+  const [hasSearchedPlace, setHasSearchedPlace] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersByIdRef = useRef<Map<string, L.Marker>>(new Map());
+  const draftMarkerRef = useRef<L.Marker | null>(null);
 
   const selectedJournal = useMemo(
     () => journals.find((j) => j.id === selectedJournalId) || null,
@@ -257,19 +406,6 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
       markers.push(marker);
     });
 
-    // Draft composer pin
-    if (journalLocation) {
-      const draftPos: [number, number] = [journalLocation.lat, journalLocation.lng];
-      const draftIcon = L.divIcon({
-        className: 'tripgen-draft-pin',
-        html: `<div style="width:30px;height:30px;border-radius:9999px;background:#FF4B1F;color:#ffffff;border:3px solid #D7F5DF;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:13px;box-shadow:0 4px 12px rgba(255,75,31,0.45);">+</div>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
-      });
-      const draftMarker = L.marker(draftPos, { icon: draftIcon, zIndexOffset: 900 }).addTo(map);
-      markers.push(draftMarker);
-    }
-
     if (latLngs.length >= 2) {
       L.polyline(latLngs, {
         color: '#166534',
@@ -301,13 +437,37 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
 
     return () => {
       window.clearTimeout(timer);
+      draftMarkerRef.current = null;
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
       markersByIdRef.current.clear();
     };
-  }, [selectedJournal, journalLocation, suggestedStops]);
+  }, [selectedJournal, suggestedStops]);
+
+  // Flicker-free Draft Pin marker layer synced with composer location
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (draftMarkerRef.current) {
+      draftMarkerRef.current.remove();
+      draftMarkerRef.current = null;
+    }
+
+    if (journalLocation && Number.isFinite(journalLocation.lat) && Number.isFinite(journalLocation.lng)) {
+      const draftPos: [number, number] = [journalLocation.lat, journalLocation.lng];
+      const draftIcon = L.divIcon({
+        className: 'tripgen-draft-pin',
+        html: `<div style="width:32px;height:32px;border-radius:9999px;background:#FF4B1F;color:#ffffff;border:3px solid #D7F5DF;display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:14px;box-shadow:0 4px 14px rgba(255,75,31,0.45);">+</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+      const marker = L.marker(draftPos, { icon: draftIcon, zIndexOffset: 950 }).addTo(map);
+      draftMarkerRef.current = marker;
+    }
+  }, [journalLocation]);
 
   // Hover sync from memory cards -> map pins
   useEffect(() => {
@@ -321,6 +481,63 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
       }
     });
   }, [hoveredEntryId]);
+
+  const focusPinOnMap = (entry: JournalEntry) => {
+    const map = mapInstanceRef.current;
+    if (!map || !entry.location) return;
+    const { lat, lng } = entry.location;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 14), { duration: prefersReduced ? 0 : 0.7 });
+    const marker = markersByIdRef.current.get(entry.id);
+    if (marker) {
+      marker.openPopup();
+    }
+  };
+
+  const handleMapPlaceSearch = async () => {
+    const query = mapSearchQuery.trim();
+    if (!query || isSearchingPlace) return;
+    setIsSearchingPlace(true);
+    setHasSearchedPlace(true);
+
+    let bias: { lat: number; lng: number } | null = null;
+    if (mapInstanceRef.current) {
+      const center = mapInstanceRef.current.getCenter();
+      bias = { lat: center.lat, lng: center.lng };
+    } else if (suggestedStops.length > 0) {
+      bias = { lat: suggestedStops[0].lat, lng: suggestedStops[0].lng };
+    }
+
+    try {
+      const results = await searchPlacesOnMap(query, bias);
+      setMapSearchResults(results);
+      if (results.length === 0) {
+        pushToast(`No places found for "${query}". Try a city or landmark.`, 'error');
+      }
+    } finally {
+      setIsSearchingPlace(false);
+    }
+  };
+
+  const handleSelectSearchResult = (place: PlaceSearchResult) => {
+    setJournalLocation({
+      lat: place.lat,
+      lng: place.lng,
+      label: place.name,
+    });
+    setMapSearchResults([]);
+    setHasSearchedPlace(false);
+    setMapSearchQuery(place.name);
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.flyTo([place.lat, place.lng], 15, {
+        duration: prefersReduced ? 0 : 0.75,
+      });
+    }
+    pushToast(`Pinned "${place.name}" — add your memory note!`, 'success');
+    if (!journalText.trim()) {
+      composerTextareaRef.current?.focus();
+    }
+  };
 
   const handleCreateSubmit = async () => {
     if (!newJournalTitle.trim()) return;
@@ -394,6 +611,10 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
       text: journalText.trim(),
     };
 
+    if (journalMood) {
+      newEntry.mood = journalMood;
+    }
+
     if (journalLocation) {
       newEntry.location = journalLocation;
     }
@@ -402,6 +623,8 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
     try {
       await onAddEntry(selectedJournal.id, newEntry, journalImageFile);
       setJournalText('');
+      setJournalMood(null);
+      setMapSearchQuery('');
       clearSelectedImage();
       setJournalLocation(null);
     } catch {
@@ -763,6 +986,7 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
             </div>
 
             <textarea
+              ref={composerTextareaRef}
               value={journalText}
               onChange={(e) => setJournalText(e.target.value)}
               rows={3}
@@ -798,7 +1022,14 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                       <button
                         key={stop.label}
                         type="button"
-                        onClick={() => setJournalLocation(stop)}
+                        onClick={() => {
+                          setJournalLocation(stop);
+                          if (mapInstanceRef.current) {
+                            mapInstanceRef.current.flyTo([stop.lat, stop.lng], 14, {
+                              duration: prefersReduced ? 0 : 0.7,
+                            });
+                          }
+                        }}
                         className={`shrink-0 min-h-[44px] px-3 py-1.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                           isSelected
                             ? 'bg-matcha-deep text-white border-matcha-deep'
@@ -813,6 +1044,30 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Optional 1-Tap Moment Vibe Stamp */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <span className="font-mono text-[10px] uppercase tracking-[0.13em] text-ink-muted shrink-0 mr-1">
+                VIBE
+              </span>
+              {MEMORY_VIBES.map((vibe) => {
+                const active = journalMood === vibe;
+                return (
+                  <button
+                    key={vibe}
+                    type="button"
+                    onClick={() => setJournalMood(active ? null : vibe)}
+                    className={`shrink-0 min-h-[44px] px-3.5 py-1.5 rounded-full border font-mono text-[11px] transition-colors ${
+                      active
+                        ? 'bg-persimmon-soft border-persimmon text-persimmon font-semibold'
+                        : 'bg-cream-canvas/70 border-leaf-rule text-ink-700 hover:border-matcha-deep'
+                    }`}
+                  >
+                    {vibe}
+                  </button>
+                );
+              })}
+            </div>
 
             {/* Photo Preview */}
             {journalImagePreview && (
@@ -875,81 +1130,212 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
             </div>
           </div>
 
-          {/* Memory Tag Cards Stream */}
+          {/* Nostalgic Scrapbook Memory Stream */}
           {selectedJournal.entries.length === 0 ? (
             <div className="bg-paper-card rounded-3xl border border-dashed border-leaf-rule p-10 text-center">
-              <p className="font-sans font-semibold text-base text-ink-900">
-                No memories pinned yet
+              <p className="font-serif italic text-xl text-ink-900">
+                Your travel pages are ready for their first memory.
               </p>
-              <p className="text-xs sm:text-sm text-ink-muted mt-1">
-                Write a quick note above or click anywhere on the map to drop your first memory tag.
+              <p className="text-xs sm:text-sm text-ink-muted mt-1.5">
+                Jot down a moment above, search a spot on the map, or tap a stop to drop your first pin.
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
-              {selectedJournal.entries.map((entry, idx) => {
-                const isHovered = hoveredEntryId === entry.id;
-                const accent = idx % 2 === 0 ? 'matcha' : 'persimmon';
-                return (
-                  <article
-                    key={entry.id}
-                    onMouseEnter={() => setHoveredEntryId(entry.id)}
-                    onMouseLeave={() =>
-                      setHoveredEntryId((prev) => (prev === entry.id ? null : prev))
-                    }
-                    className={`bg-paper-card rounded-3xl border overflow-hidden transition-all shadow-sm ${
-                      isHovered ? 'border-matcha-deep shadow-md' : 'border-leaf-rule'
-                    }`}
-                  >
-                    {/* Memory Tag Mini-Crown */}
-                    <div className="px-5 py-2.5 bg-cream-canvas/75 border-b border-dashed border-leaf-rule flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`w-5 h-5 rounded-full text-white font-mono text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                            accent === 'matcha' ? 'bg-matcha-deep' : 'bg-persimmon'
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                          MEMORY 0{idx + 1} · {formatMemoryDate(entry.timestamp).toUpperCase()}
-                        </span>
-                      </div>
+            <div className="space-y-7 pt-1">
+              {(() => {
+                const groups: Array<{
+                  key: string;
+                  heading: string;
+                  items: Array<{ entry: JournalEntry; globalIdx: number }>;
+                }> = [];
 
-                      {entry.location && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-acid-mint text-matcha-deep font-mono text-[10px] font-semibold">
-                          <PinIcon className="w-3 h-3 shrink-0" />
-                          <span>{entry.location.label}</span>
-                        </span>
-                      )}
+                selectedJournal.entries.forEach((entry, globalIdx) => {
+                  const key = getDateChapterKey(entry.timestamp);
+                  let group = groups.find((g) => g.key === key);
+                  if (!group) {
+                    group = {
+                      key,
+                      heading: formatChapterDate(entry.timestamp),
+                      items: [],
+                    };
+                    groups.push(group);
+                  }
+                  group.items.push({ entry, globalIdx });
+                });
+
+                return groups.map((group) => (
+                  <section key={group.key} className="space-y-4">
+                    {/* Editorial Date Chapter Divider */}
+                    <div className="flex items-center gap-3 px-1">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-matcha-deep whitespace-nowrap">
+                        {group.heading}
+                      </span>
+                      <span className="flex-1 border-t border-dashed border-leaf-rule" aria-hidden="true" />
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted whitespace-nowrap">
+                        {group.items.length} {group.items.length === 1 ? 'MOMENT' : 'MOMENTS'}
+                      </span>
                     </div>
 
-                    {/* Photo + Note Body */}
-                    <div className="p-5 flex flex-col sm:flex-row gap-4">
-                      {entry.image && (
-                        <div className="sm:w-36 h-40 sm:h-32 rounded-2xl overflow-hidden bg-matcha-inset border border-leaf-rule shrink-0">
-                          <img
-                            src={entry.image}
-                            alt={entry.location?.label || 'Travel memory'}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
-                        <p className="text-sm text-ink-900 leading-relaxed whitespace-pre-line">
-                          {entry.text}
-                        </p>
-                      </div>
+                    {/* Stitched Scrapbook Timeline Spine */}
+                    <div className="relative pl-6 sm:pl-8 space-y-6 before:content-[''] before:absolute before:left-[11px] sm:before:left-[13px] before:top-4 before:bottom-4 before:border-l-2 before:border-dashed before:border-leaf-rule">
+                      {group.items.map(({ entry, globalIdx }) => {
+                        const isHovered = hoveredEntryId === entry.id;
+                        const accent = globalIdx % 2 === 0 ? 'matcha' : 'persimmon';
+                        const tapeTilt = globalIdx % 2 === 0 ? '-rotate-2' : 'rotate-2';
+                        const stampTilt = globalIdx % 2 === 0 ? '-rotate-6' : 'rotate-6';
+                        const polaroidTilt = globalIdx % 2 === 0 ? '-rotate-1' : 'rotate-1';
+                        const numLabel = String(globalIdx + 1).padStart(2, '0');
+                        const timeOfDay = formatTimeOfDay(entry.timestamp);
+                        const hasPhoto = Boolean(entry.image);
+
+                        return (
+                          <div key={entry.id} className="relative">
+                            {/* Stamped Timeline Node */}
+                            <button
+                              type="button"
+                              onClick={() => focusPinOnMap(entry)}
+                              aria-label={`Focus memory ${numLabel} on map`}
+                              className={`absolute -left-6 sm:-left-8 top-6 w-6 h-6 sm:w-7 sm:h-7 rounded-full text-white font-mono text-[10px] font-bold flex items-center justify-center border-2 border-cream-canvas shadow-sm transition-transform z-10 ${
+                                accent === 'matcha' ? 'bg-matcha-deep' : 'bg-persimmon'
+                              } ${isHovered ? 'scale-[1.15]' : 'hover:scale-110'}`}
+                            >
+                              {globalIdx + 1}
+                            </button>
+
+                            {/* Keepsake Postcard / Polaroid Note */}
+                            <motion.article
+                              onMouseEnter={() => setHoveredEntryId(entry.id)}
+                              onMouseLeave={() =>
+                                setHoveredEntryId((prev) => (prev === entry.id ? null : prev))
+                              }
+                              onClick={() => focusPinOnMap(entry)}
+                              whileHover={prefersReduced ? undefined : { y: -2 }}
+                              transition={SPRING_TACTILE}
+                              className={`group relative rounded-[1.5rem] border transition-all ${
+                                entry.location ? 'cursor-pointer' : ''
+                              } ${
+                                globalIdx % 2 === 0 ? 'bg-paper-card' : 'bg-[#FCFDF9]'
+                              } ${
+                                isHovered
+                                  ? 'border-matcha-deep shadow-[0_18px_36px_-22px_rgba(16,26,18,0.28)]'
+                                  : 'border-leaf-rule shadow-[0_10px_28px_-20px_rgba(16,26,18,0.18)]'
+                              }`}
+                            >
+                              {/* Translucent Washi Tape Strip */}
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute -top-2.5 left-7 w-16 h-5 rounded-sm ${tapeTilt} backdrop-blur-[1px] border border-white/50 shadow-sm ${
+                                  accent === 'matcha'
+                                    ? 'bg-acid-mint/85'
+                                    : 'bg-persimmon-soft/90'
+                                }`}
+                              />
+
+                              {/* Circular Ink Postmark Seal */}
+                              <div
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute top-3 right-3.5 sm:top-3.5 sm:right-4 w-11 h-11 sm:w-14 sm:h-14 rounded-full border border-dashed flex flex-col items-center justify-center select-none ${stampTilt} ${
+                                  accent === 'matcha'
+                                    ? 'border-matcha-deep/30 text-matcha-deep/65'
+                                    : 'border-persimmon/35 text-persimmon/70'
+                                }`}
+                              >
+                                <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase leading-none">
+                                  {formatMemoryDate(entry.timestamp)}
+                                </span>
+                                <span className="w-5 sm:w-7 border-t border-current/30 my-0.5 sm:my-1" />
+                                <span className="font-mono text-[8px] sm:text-[9px] font-bold tracking-[0.12em] leading-none">
+                                  NO.{numLabel}
+                                </span>
+                              </div>
+
+                              <div className="p-5 sm:p-6 pt-6 space-y-4">
+                                {/* Top Meta: Time of Day + Optional Vibe Stamp */}
+                                <div className="flex flex-wrap items-center gap-2 pr-14 sm:pr-16 min-h-[24px]">
+                                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-ink-muted">
+                                    {timeOfDay}
+                                  </span>
+                                  {entry.mood && (
+                                    <>
+                                      <span className="text-leaf-rule" aria-hidden="true">·</span>
+                                      <span
+                                        className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] px-2 py-0.5 rounded-full ${
+                                          accent === 'matcha'
+                                            ? 'bg-acid-mint/75 text-matcha-deep'
+                                            : 'bg-persimmon-soft text-persimmon'
+                                        }`}
+                                      >
+                                        {entry.mood}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                {/* Content: Polaroid Print (when photo exists) + Warm Serif Field Note */}
+                                <div className="flex flex-col sm:flex-row items-start gap-5">
+                                  {hasPhoto && (
+                                    <div
+                                      className={`w-full sm:w-44 shrink-0 bg-white p-2 pb-5 rounded-xl border border-leaf-rule shadow-[0_10px_24px_-14px_rgba(16,26,18,0.28)] transition-transform duration-300 ${polaroidTilt} group-hover:rotate-0`}
+                                    >
+                                      <div className="w-full h-44 sm:h-36 rounded-lg overflow-hidden bg-matcha-inset">
+                                        <img
+                                          src={entry.image}
+                                          alt={entry.location?.label || 'Travel memory'}
+                                          className="w-full h-full object-cover"
+                                          loading="lazy"
+                                        />
+                                      </div>
+                                      <p className="font-serif italic text-[11px] text-ink-muted truncate mt-2 px-1 text-center">
+                                        {entry.location?.label || formatMemoryDate(entry.timestamp)}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  <div
+                                    className={`flex-1 min-w-0 ${
+                                      !hasPhoto
+                                        ? `pl-4 border-l-2 ${
+                                            accent === 'matcha'
+                                              ? 'border-matcha-deep/30'
+                                              : 'border-persimmon/35'
+                                          }`
+                                        : ''
+                                    }`}
+                                  >
+                                    {entry.text && (
+                                      <p className="font-serif text-[17px] sm:text-[18px] leading-[1.6] text-ink-900 whitespace-pre-line pr-4">
+                                        “{entry.text}”
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Postcard Footer: Clickable Pin Location + Subtle Coordinates */}
+                                {entry.location && (
+                                  <div className="pt-3 border-t border-dashed border-leaf-rule/80 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream-canvas border border-leaf-rule group-hover:border-matcha-deep text-matcha-deep font-mono text-[11px] font-semibold transition-colors max-w-full">
+                                      <PinIcon className="w-3 h-3 shrink-0 text-persimmon" />
+                                      <span className="truncate">{entry.location.label}</span>
+                                    </span>
+                                    <span className="font-mono text-[10px] tracking-wider text-ink-muted">
+                                      {formatShortCoords(entry.location.lat, entry.location.lng)}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </motion.article>
+                          </div>
+                        );
+                      })}
                     </div>
-                  </article>
-                );
-              })}
+                  </section>
+                ));
+              })()}
             </div>
           )}
         </div>
 
-        {/* RIGHT COLUMN (5 cols): STICKY INTERACTIVE MEMORY MAP */}
+        {/* RIGHT COLUMN (5 cols): STICKY INTERACTIVE MEMORY MAP + PLACE SEARCH */}
         <div className="lg:col-span-5 lg:sticky lg:top-20">
           <div className="bg-paper-card border border-leaf-rule rounded-3xl overflow-hidden shadow-[0_12px_36px_-18px_rgba(16,26,18,0.14)] flex flex-col">
             <div className="px-5 py-3.5 border-b border-leaf-rule flex items-center justify-between gap-2">
@@ -960,11 +1346,97 @@ export const JournalComponent: React.FC<JournalComponentProps> = ({
                 </span>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-wider text-persimmon font-semibold shrink-0">
-                Click map to pin
+                Search or click to pin
               </span>
             </div>
 
-            <div className="editorial-map relative w-full h-72 sm:h-80 lg:h-[480px] bg-matcha-inset z-0">
+            {/* Map Place Search & Pin Bar */}
+            <div className="px-4 py-3 bg-cream-canvas/70 border-b border-leaf-rule relative z-20">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type="text"
+                    value={mapSearchQuery}
+                    onChange={(e) => {
+                      setMapSearchQuery(e.target.value);
+                      if (!e.target.value.trim()) {
+                        setMapSearchResults([]);
+                        setHasSearchedPlace(false);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleMapPlaceSearch();
+                      } else if (e.key === 'Escape') {
+                        setMapSearchResults([]);
+                        setHasSearchedPlace(false);
+                      }
+                    }}
+                    aria-label="Search for a place to pin on the map"
+                    placeholder="Search a place to pin (e.g. Shibuya Crossing)..."
+                    className="w-full min-h-[44px] pl-3.5 pr-9 py-2 rounded-full bg-paper-card border border-leaf-rule focus:border-matcha-deep text-xs text-ink-900 placeholder:text-ink-muted outline-none transition-colors"
+                  />
+                  {mapSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMapSearchQuery('');
+                        setMapSearchResults([]);
+                        setHasSearchedPlace(false);
+                      }}
+                      aria-label="Clear map search"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] rounded-full text-ink-muted hover:text-ink-900 flex items-center justify-center"
+                    >
+                      <CloseIcon className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleMapPlaceSearch}
+                  disabled={!mapSearchQuery.trim() || isSearchingPlace}
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-matcha-deep hover:bg-matcha-hover disabled:opacity-40 text-white font-mono text-[11px] font-semibold uppercase tracking-wider shrink-0 transition-colors"
+                >
+                  {isSearchingPlace ? '...' : 'Find'}
+                </button>
+              </div>
+
+              {/* Place Search Results Dropdown */}
+              {(mapSearchResults.length > 0 || (hasSearchedPlace && !isSearchingPlace)) && (
+                <div className="mt-2 bg-paper-card border border-leaf-rule rounded-2xl shadow-lg overflow-hidden divide-y divide-matcha-inset">
+                  {mapSearchResults.length === 0 ? (
+                    <div className="px-4 py-3 text-xs text-ink-muted">
+                      No matching places found. Try a broader neighborhood or landmark.
+                    </div>
+                  ) : (
+                    mapSearchResults.map((place) => (
+                      <button
+                        key={place.id}
+                        type="button"
+                        onClick={() => handleSelectSearchResult(place)}
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-left hover:bg-cream-canvas flex items-center justify-between gap-3 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-sans font-semibold text-xs text-ink-900 truncate">
+                            {place.name}
+                          </p>
+                          <p className="font-mono text-[10px] text-ink-muted truncate mt-0.5">
+                            {place.subtitle}
+                          </p>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-acid-mint text-matcha-deep font-mono text-[10px] font-semibold uppercase tracking-wider">
+                          <PinIcon className="w-3 h-3" />
+                          Pin
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="editorial-map relative w-full h-72 sm:h-80 lg:h-[460px] bg-matcha-inset z-0">
               <div ref={mapContainerRef} className="w-full h-full z-0" />
             </div>
           </div>
