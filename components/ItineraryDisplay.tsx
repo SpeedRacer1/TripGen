@@ -244,7 +244,7 @@ interface HighlightActivity {
   city: string | null;
 }
 
-// Editorial Action Button Component
+// Compact Segmented Editorial Action Button
 const ActionButton: React.FC<{
   icon: React.ReactNode;
   label: string;
@@ -259,28 +259,16 @@ const ActionButton: React.FC<{
     disabled={disabled}
     title={title}
     aria-label={title || label}
-    className={`flex flex-col items-center gap-1.5 group min-w-[52px] min-h-[44px] ${
-      disabled ? 'opacity-40 cursor-not-allowed' : ''
+    className={`min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full font-mono text-[11px] font-semibold uppercase tracking-wider transition-all duration-150 inline-flex items-center gap-1.5 shrink-0 ${
+      disabled
+        ? 'opacity-40 cursor-not-allowed text-ink-muted'
+        : active
+        ? 'bg-persimmon text-white shadow-sm'
+        : 'text-ink-900 hover:bg-paper-card hover:text-matcha-deep'
     }`}
   >
-    <div
-      className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 border ${
-        active
-          ? 'bg-persimmon text-white border-persimmon ring-4 ring-persimmon-soft shadow-sm'
-          : disabled
-          ? 'bg-cream-canvas text-ink-muted border-leaf-rule'
-          : 'bg-cream-canvas text-ink-900 border-leaf-rule shadow-sm group-hover:bg-matcha-deep group-hover:text-white group-hover:border-matcha-deep'
-      }`}
-    >
-      {icon}
-    </div>
-    <span
-      className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors ${
-        active ? 'text-persimmon' : disabled ? 'text-ink-muted' : 'text-ink-muted group-hover:text-ink-900'
-      }`}
-    >
-      {label}
-    </span>
+    <span className="shrink-0 flex items-center justify-center">{icon}</span>
+    <span className="hidden sm:inline">{label}</span>
   </button>
 );
 
@@ -854,15 +842,15 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
         {/* ========================================================= */}
         <header
           id="overview"
-          className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_12px_36px_-18px_rgba(16,26,18,0.12)] overflow-hidden"
+          className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_12px_36px_-18px_rgba(16,26,18,0.10)] overflow-hidden"
         >
-          {/* Top Matcha Deep Masthead Strip (matches Boarding Pass header language) */}
-          <div className="bg-matcha-deep text-white px-4 sm:px-8 py-3 flex items-center justify-between gap-2">
+          {/* Top Matcha Deep Masthead Strip */}
+          <div className="bg-matcha-deep text-white px-4 sm:px-7 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={onBack}
-                className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 border border-white/20 text-white hover:bg-white hover:text-matcha-deep flex items-center justify-center shrink-0 transition-colors"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-white/12 border border-white/15 text-white hover:bg-white hover:text-matcha-deep flex items-center justify-center shrink-0 transition-colors"
                 title="Back to Planner"
                 aria-label="Back to Planner"
               >
@@ -871,16 +859,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 </svg>
               </button>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0">
+              <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-full overflow-x-auto no-scrollbar min-w-0">
                 {data.options.map((_, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setSelectedOptionIndex(idx)}
-                    className={`whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all shrink-0 ${
+                    className={`whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-1.5 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all shrink-0 ${
                       selectedOptionIndex === idx
                         ? 'bg-paper-card text-matcha-deep shadow-sm'
-                        : 'bg-white/12 text-white border border-white/25 hover:bg-white/20'
+                        : 'text-white/85 hover:text-white'
                     }`}
                   >
                     Edition {idx === 0 ? 'I' : 'II'}
@@ -892,7 +880,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                     type="button"
                     onClick={onGenerateOption2}
                     disabled={isStreaming || isGeneratingOption2}
-                    className="whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-acid-mint/70 text-acid-mint bg-white/10 hover:bg-white/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
+                    className="whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-1.5 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-acid-mint/60 text-acid-mint hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
                   >
                     {isGeneratingOption2 ? (
                       <>
@@ -900,7 +888,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                         Composing Edition II...
                       </>
                     ) : (
-                      '+ Compare Edition II'
+                      '+ Edition II'
                     )}
                   </button>
                 )}
@@ -917,58 +905,64 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </button>
           </div>
 
-          <div className="relative z-10 p-5 sm:p-8 pb-6 space-y-6">
-            {/* Main Hero Row: Title & Summary + Circular ActionButtons */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-3 max-w-3xl">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="relative z-10 p-5 sm:px-7 sm:py-6 space-y-4">
+            {/* Hero Title & Segmented Action Rail */}
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 lg:gap-8">
+              <div className="space-y-2 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] uppercase tracking-[0.13em] font-semibold">
                   {formData.legs && formData.legs.length >= 2 ? (
-                    formData.legs.map((leg, i) => (
-                      <React.Fragment key={`${leg.destination}-${i}`}>
-                        {i > 0 && <span className="text-persimmon font-mono font-bold">→</span>}
-                        <span className="font-mono uppercase tracking-wider text-[11px] px-3 py-1 rounded-full bg-acid-mint text-matcha-deep font-semibold border border-leaf-rule">
-                          {leg.destination} · {leg.days}d
-                        </span>
-                      </React.Fragment>
-                    ))
+                    <span className="inline-flex flex-wrap items-center gap-1.5 text-matcha-deep">
+                      {formData.legs.map((leg, i) => (
+                        <React.Fragment key={`${leg.destination}-${i}`}>
+                          {i > 0 && <span className="text-persimmon">→</span>}
+                          <span>
+                            {leg.destination} ({leg.days}d)
+                          </span>
+                        </React.Fragment>
+                      ))}
+                    </span>
                   ) : (
                     formData.destination && (
-                      <span className="font-mono uppercase tracking-wider text-[11px] px-3 py-1 rounded-full bg-acid-mint text-matcha-deep font-semibold border border-leaf-rule">
-                        {formData.destination}
-                      </span>
+                      <span className="text-matcha-deep">{formData.destination}</span>
                     )
                   )}
                   {dateRangeLabel && (
-                    <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-ink-700 font-medium">
-                      {dateRangeLabel}
-                    </span>
+                    <>
+                      <span className="text-leaf-rule">·</span>
+                      <span className="text-ink-muted">{dateRangeLabel}</span>
+                    </>
                   )}
                   {(formData.pace || formData.budget) && (
-                    <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-cream-canvas border border-leaf-rule text-ink-700 font-medium">
-                      {[formData.pace, formData.budget ? budgetSymbol : null].filter(Boolean).join(' · ')}
-                    </span>
+                    <>
+                      <span className="text-leaf-rule">·</span>
+                      <span className="text-ink-muted">
+                        {[formData.pace, formData.budget ? budgetSymbol : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </>
                   )}
                 </div>
 
-                <h1 className="text-3xl sm:text-4xl font-sans font-semibold text-ink-900 tracking-tight leading-[1.12]">
+                <h1 className="text-2xl sm:text-[32px] font-sans font-semibold text-ink-900 tracking-tight leading-[1.15]">
                   {selectedOption.tripTitle}
                 </h1>
-                <p className="text-sm sm:text-[15px] text-ink-700 font-sans leading-relaxed">
+                <p className="text-sm text-ink-700 font-sans leading-relaxed">
                   {selectedOption.summary}
                 </p>
               </div>
 
-              {/* Action Buttons */}
+              {/* Compact Segmented Action Bar */}
               <div
                 data-testid="itinerary-actions"
                 data-streaming={isStreaming ? 'true' : 'false'}
-                className="flex items-center gap-4 sm:gap-5 shrink-0 pt-1 lg:pt-0"
+                className="inline-flex items-center self-start rounded-full bg-cream-canvas border border-leaf-rule p-1 gap-0.5 shrink-0"
               >
                 <ActionButton
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Refine itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
                     </svg>
                   }
@@ -979,7 +973,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
                     </svg>
                   }
@@ -991,7 +985,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
                   icon={
-                    <svg className="w-5 h-5" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                     </svg>
                   }
@@ -1002,7 +996,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   disabled={isStreaming}
                   title={isStreaming ? 'Available once itinerary finishes generating' : 'Export to Excel'}
                   icon={
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
                   }
@@ -1013,120 +1007,84 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </div>
           </div>
 
-          {/* Integrated 4-Column Editorial Dossier Strip with symmetric hairlines */}
-          <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-px bg-leaf-rule border-t border-dashed border-leaf-rule">
-            <button
-              type="button"
-              onClick={() => scrollToSection('essentials')}
-              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
-            >
-              <span className="w-9 h-9 rounded-xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
-                <SunIcon className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-matcha-deep transition-colors">
-                  Conditions
-                </div>
-                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
-                  {summarizeWeatherSnippet(selectedOption.travelTips?.weatherExpectations)}
-                </div>
-              </div>
-            </button>
-
+          {/* Quiet Typographic Section Jump Strip */}
+          <div className="relative z-10 border-t border-dashed border-leaf-rule bg-cream-canvas/50 px-4 sm:px-7 py-1 flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => scrollToSection('visual-log')}
-              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
+              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
             >
-              <span className="w-9 h-9 rounded-xl bg-persimmon-soft text-persimmon border border-persimmon/20 flex items-center justify-center shrink-0">
-                <CameraIcon className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-persimmon transition-colors">
-                  Highlights
-                </div>
-                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
-                  {uniqueHighlights.length} curated sights
-                </div>
-              </div>
+              Highlights ({uniqueHighlights.length})
             </button>
-
+            <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => scrollToSection('accommodations')}
-              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
+              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
             >
-              <span className="w-9 h-9 rounded-xl bg-acid-mint text-matcha-deep border border-leaf-rule flex items-center justify-center shrink-0">
-                <BedIcon className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-matcha-deep transition-colors">
-                  Stays
-                </div>
-                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
-                  {summarizeStaysSnippet(selectedOption.accommodations)}
-                </div>
-              </div>
+              Stays ({selectedOption.accommodations?.length || 0})
             </button>
-
+            <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => scrollToSection('essentials')}
-              className="min-h-[60px] px-3.5 sm:px-5 py-3.5 text-left bg-cream-canvas hover:bg-matcha-inset/60 transition-colors flex items-center gap-2.5 sm:gap-3 group"
+              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
             >
-              <span className="w-9 h-9 rounded-xl bg-matcha-inset text-ink-900 border border-leaf-rule flex items-center justify-center shrink-0">
-                <NoteIcon className="w-4 h-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted group-hover:text-ink-900 transition-colors">
-                  Travel Notes
-                </div>
-                <div className="text-xs font-semibold text-ink-900 truncate mt-0.5">
-                  Budget, etiquette &amp; {selectedOption.resources?.length || 0} guides
-                </div>
-              </div>
+              Conditions &amp; Notes
             </button>
+            {(selectedOption.resources?.length || 0) > 0 && (
+              <>
+                <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('resources')}
+                  className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
+                >
+                  Guides ({selectedOption.resources?.length || 0})
+                </button>
+              </>
+            )}
           </div>
         </header>
 
         {/* ========================================================= */}
-        {/* 2. SINGLE UNIFIED DAY STRIP + A1 SPLIT-VIEW               */}
+        {/* 2. UNIFIED TIMETABLE RAIL + A1 SPLIT-VIEW                 */}
         {/* ========================================================= */}
         <section id="daily-log" className="space-y-5 scroll-mt-24">
-          {/* Unified Day Strip (The ONLY itinerary control bar) */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 flex-1">
+          {/* Unified Segmented Timetable Rail */}
+          <div className="bg-paper-card border border-leaf-rule rounded-2xl p-1.5 shadow-sm flex items-center gap-1.5">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => handleSelectDay(null)}
-                className={`shrink-0 min-h-[44px] px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider border transition-all ${
+                className={`shrink-0 min-h-[46px] px-4 py-2 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider transition-all ${
                   selectedDayIndex === null
-                    ? 'bg-matcha-deep text-white border-matcha-deep shadow-sm'
-                    : 'bg-paper-card text-ink-900 border-leaf-rule hover:border-matcha-deep'
+                    ? 'bg-matcha-deep text-white shadow-sm'
+                    : 'text-ink-900 hover:bg-cream-canvas'
                 }`}
               >
                 All {schedule.length}d
               </button>
 
+              <span className="w-px h-6 bg-leaf-rule shrink-0 mx-0.5" aria-hidden="true" />
+
               {schedule.map((day, idx) => {
                 const city = dayCityMap[idx];
                 const prevCity = idx > 0 ? dayCityMap[idx - 1] : null;
-                const showCityHeader = Boolean(city && city !== prevCity);
+                const isCityTransition = Boolean(idx > 0 && city && city !== prevCity);
                 const active = selectedDayIndex === idx;
-                const color = getDayColor(idx);
                 const shortDate = formatShortDate(day.date);
+                const subLabel = [city ? city.toUpperCase() : null, shortDate || null]
+                  .filter(Boolean)
+                  .join(' · ');
 
                 return (
                   <React.Fragment key={`${day.day}-${idx}`}>
-                    {showCityHeader && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDay(idx)}
-                        className="shrink-0 min-h-[44px] px-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-persimmon hover:underline"
-                        title={`Jump to ${city}`}
-                      >
-                        {city}
-                      </button>
+                    {isCityTransition && (
+                      <span
+                        className="w-px h-6 bg-persimmon/45 shrink-0 mx-0.5"
+                        aria-hidden="true"
+                      />
                     )}
                     <button
                       ref={(el) => {
@@ -1134,26 +1092,28 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       }}
                       type="button"
                       onClick={() => handleSelectDay(idx)}
-                      className={`shrink-0 min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                      className={`shrink-0 min-h-[46px] px-3.5 sm:px-4 py-1.5 rounded-xl transition-all flex flex-col items-start justify-center ${
                         active
-                          ? 'bg-matcha-deep text-white border-matcha-deep shadow-sm'
-                          : 'bg-paper-card text-ink-900 border-leaf-rule hover:border-matcha-deep'
+                          ? 'bg-matcha-deep text-white shadow-sm'
+                          : 'text-ink-900 hover:bg-cream-canvas'
                       }`}
                     >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/60"
-                        style={{ backgroundColor: color }}
-                      />
-                      <span>{day.day}</span>
-                      {shortDate && (
+                      {subLabel && (
                         <span
-                          className={`font-mono text-[11px] ${
-                            active ? 'text-acid-mint' : 'text-ink-muted'
-                          } font-normal`}
+                          className={`font-mono text-[10px] uppercase tracking-[0.11em] leading-none font-semibold ${
+                            active
+                              ? 'text-acid-mint'
+                              : isCityTransition
+                              ? 'text-persimmon'
+                              : 'text-ink-muted'
+                          }`}
                         >
-                          {shortDate}
+                          {subLabel}
                         </span>
                       )}
+                      <span className="font-sans text-xs font-semibold leading-tight mt-1">
+                        {day.day}
+                      </span>
                     </button>
                   </React.Fragment>
                 );
@@ -1161,13 +1121,13 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </div>
 
             {schedule.length > 1 && (
-              <div className="hidden sm:flex items-center gap-1.5 shrink-0 pl-2 border-l border-leaf-rule">
+              <div className="hidden sm:flex items-center gap-0.5 shrink-0 pl-1.5 border-l border-leaf-rule">
                 <button
                   type="button"
                   onClick={() => handleStepDay(-1)}
                   disabled={selectedDayIndex === 0}
                   aria-label="Previous day"
-                  className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card border border-leaf-rule text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 disabled:opacity-35 flex items-center justify-center text-base font-semibold shadow-sm transition-all"
+                  className="min-w-[44px] min-h-[46px] rounded-xl text-ink-900 hover:bg-cream-canvas disabled:opacity-30 flex items-center justify-center text-base font-semibold transition-colors"
                 >
                   ‹
                 </button>
@@ -1176,7 +1136,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   onClick={() => handleStepDay(1)}
                   disabled={selectedDayIndex !== null && selectedDayIndex >= schedule.length - 1}
                   aria-label="Next day"
-                  className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card border border-leaf-rule text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 disabled:opacity-35 flex items-center justify-center text-base font-semibold shadow-sm transition-all"
+                  className="min-w-[44px] min-h-[46px] rounded-xl text-ink-900 hover:bg-cream-canvas disabled:opacity-30 flex items-center justify-center text-base font-semibold transition-colors"
                 >
                   ›
                 </button>
