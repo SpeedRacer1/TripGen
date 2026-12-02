@@ -4,6 +4,7 @@ import { DaySchedule, TripFormData } from '../types';
 import { TiltPostcard } from './ds/TiltPostcard';
 import { CheckIcon, CloseIcon, CopyIcon, ShareIcon } from './ds/EditorialIcons';
 import { SPRING_EDITORIAL, SPRING_SNAPPY, SPRING_TACTILE } from './ds/motion';
+import { trackEvent } from '../services/analyticsService';
 
 interface ShareDispatchModalProps {
   tripTitle: string;
@@ -76,7 +77,16 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
     [schedule]
   );
 
-  const buildSummaryText = () => {
+  const buildChannelLink = (
+    channel: 'copy' | 'summary' | 'whatsapp' | 'sms' | 'email' | 'native'
+  ): string => {
+    if (!generatedLink) return '';
+    if (generatedLink.includes('#')) return generatedLink;
+    const sep = generatedLink.includes('?') ? '&' : '?';
+    return `${generatedLink}${sep}utm_source=share&utm_medium=${channel}`;
+  };
+
+  const buildSummaryText = (channel: 'summary' | 'email') => {
     const header = personalNote.trim()
       ? `"${personalNote.trim()}"\n\n${tripTitle} (${destination})`
       : `${tripTitle} (${destination})`;
@@ -88,12 +98,20 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
         'Explore';
       return `• ${d.day}: ${lead}`;
     });
-    return [header, ...days, '', generatedLink].join('\n');
+    return [header, ...days, '', buildChannelLink(channel)].join('\n');
+  };
+
+  const buildShareMessage = (channel: 'whatsapp' | 'sms') => {
+    const url = buildChannelLink(channel);
+    return personalNote.trim()
+      ? `${personalNote.trim()} — Check out our ${destination} itinerary: ${url}`
+      : `Check out this ${schedule.length}-day ${destination} itinerary on TripGen: ${url}`;
   };
 
   const handleCopyLink = () => {
     if (!generatedLink) return;
-    navigator.clipboard?.writeText(generatedLink).catch(() => {});
+    navigator.clipboard?.writeText(buildChannelLink('copy')).catch(() => {});
+    trackEvent('trip_shared', { channel: 'copy' });
     if (copyLinkTimerRef.current) window.clearTimeout(copyLinkTimerRef.current);
     setCopiedSummary(false);
     setCopiedLink(true);
@@ -103,7 +121,8 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
 
   const handleCopySummary = () => {
     if (!generatedLink) return;
-    navigator.clipboard?.writeText(buildSummaryText()).catch(() => {});
+    navigator.clipboard?.writeText(buildSummaryText('summary')).catch(() => {});
+    trackEvent('trip_shared', { channel: 'summary' });
     if (copySummaryTimerRef.current) window.clearTimeout(copySummaryTimerRef.current);
     setCopiedLink(false);
     setCopiedSummary(true);
@@ -111,14 +130,11 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
     copySummaryTimerRef.current = window.setTimeout(() => setCopiedSummary(false), 2200);
   };
 
-  const shareMessage = personalNote.trim()
-    ? `${personalNote.trim()} — Check out our ${destination} itinerary: ${generatedLink}`
-    : `Check out this ${schedule.length}-day ${destination} itinerary on TripGen: ${generatedLink}`;
-
   const handleWhatsApp = () => {
     if (!generatedLink) return;
+    trackEvent('trip_shared', { channel: 'whatsapp' });
     window.open(
-      `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
+      `https://wa.me/?text=${encodeURIComponent(buildShareMessage('whatsapp'))}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -126,14 +142,16 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
 
   const handleSms = () => {
     if (!generatedLink) return;
-    window.location.href = `sms:?&body=${encodeURIComponent(shareMessage)}`;
+    trackEvent('trip_shared', { channel: 'sms' });
+    window.location.href = `sms:?&body=${encodeURIComponent(buildShareMessage('sms'))}`;
   };
 
   const handleEmail = () => {
     if (!generatedLink) return;
+    trackEvent('trip_shared', { channel: 'email' });
     const subject = `${tripTitle} — TripGen Itinerary`;
     window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
-      buildSummaryText()
+      buildSummaryText('email')
     )}`;
   };
 
@@ -144,8 +162,9 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
         await navigator.share({
           title: tripTitle,
           text: personalNote.trim() || `Explore this ${schedule.length}-day ${destination} itinerary`,
-          url: generatedLink,
+          url: buildChannelLink('native'),
         });
+        trackEvent('trip_shared', { channel: 'native' });
       } catch {
         // User cancelled native share sheet
       }
