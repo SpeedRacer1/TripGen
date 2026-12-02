@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   GeneratedResponse,
   TripOption,
@@ -16,6 +17,7 @@ import { trackEvent } from '../services/analyticsService';
 import { ShimmerFolio } from './ds/ShimmerFolio';
 import { TravelNotesSection } from './TravelNotesSection';
 import { ShareDispatchModal } from './ShareDispatchModal';
+import { EASE_EDITORIAL, SPRING_SNAPPY } from './ds/motion';
 import {
   BookmarkIcon,
   CameraIcon,
@@ -282,6 +284,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   onTogglePin,
   onReplaceActivity,
 }) => {
+  const prefersReduced = useReducedMotion();
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const [showShareModal, setShowShareModal] = useState(false);
   const [generatedLink, setGeneratedLink] = useState('');
@@ -1025,13 +1028,21 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectDay(null)}
-                className={`shrink-0 min-h-[46px] px-4 py-2 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider transition-all ${
+                className={`relative shrink-0 min-h-[46px] px-4 py-2 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider transition-colors ${
                   selectedDayIndex === null
-                    ? 'bg-matcha-deep text-white shadow-sm'
+                    ? 'text-white'
                     : 'text-ink-900 hover:bg-cream-canvas'
                 }`}
               >
-                All {schedule.length}d
+                {selectedDayIndex === null && (
+                  <motion.span
+                    layoutId="itinerary-active-day-pill"
+                    transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-xl bg-matcha-deep shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">All {schedule.length}d</span>
               </button>
 
               <span className="w-px h-6 bg-leaf-rule shrink-0 mx-0.5" aria-hidden="true" />
@@ -1060,15 +1071,23 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                       }}
                       type="button"
                       onClick={() => handleSelectDay(idx)}
-                      className={`shrink-0 min-h-[46px] px-3.5 sm:px-4 py-1.5 rounded-xl transition-all flex flex-col items-start justify-center ${
+                      className={`relative shrink-0 min-h-[46px] px-3.5 sm:px-4 py-1.5 rounded-xl transition-colors flex flex-col items-start justify-center ${
                         active
-                          ? 'bg-matcha-deep text-white shadow-sm'
+                          ? 'text-white'
                           : 'text-ink-900 hover:bg-cream-canvas'
                       }`}
                     >
+                      {active && (
+                        <motion.span
+                          layoutId="itinerary-active-day-pill"
+                          transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-xl bg-matcha-deep shadow-sm"
+                        />
+                      )}
                       {subLabel && (
                         <span
-                          className={`font-mono text-[10px] uppercase tracking-[0.11em] leading-none font-semibold ${
+                          className={`relative z-10 font-mono text-[10px] uppercase tracking-[0.11em] leading-none font-semibold transition-colors ${
                             active
                               ? 'text-acid-mint'
                               : isCityTransition
@@ -1079,7 +1098,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           {subLabel}
                         </span>
                       )}
-                      <span className="font-sans text-xs font-semibold leading-tight mt-1">
+                      <span className="relative z-10 font-sans text-xs font-semibold leading-tight mt-1">
                         {day.day}
                       </span>
                     </button>
@@ -1115,7 +1134,16 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
           {/* A1 Split-View Grid: Left Itinerary (7 cols) + Right Sticky Leaflet Map (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: Focused Day Stops OR All-Days Scannable Overview */}
-            <div className="lg:col-span-7 space-y-4 min-w-0">
+            <div className="lg:col-span-7 min-w-0">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={selectedDayIndex === null ? 'all-days' : `day-${selectedDayIndex}`}
+                  initial={prefersReduced ? false : { opacity: 0, y: 7 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
+                  className="space-y-4"
+                >
               {selectedDayIndex === null ? (
                 /* ALL DAYS OVERVIEW — Editorial Day Dossier Rows */
                 <div className="space-y-7">
@@ -1456,6 +1484,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                   No schedule items yet.
                 </div>
               )}
+                </motion.div>
+              </AnimatePresence>
             </div>
 
             {/* RIGHT COLUMN: Live Sticky Leaflet Route Map */}
