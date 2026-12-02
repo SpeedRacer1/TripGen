@@ -124,7 +124,7 @@ class SmokeRunner:
                     page.get_by_role("button", name="Profile", exact=False).first.click(timeout=5000)
                     page.fill('input[type="email"]', smoke_email)
                     page.fill('input[type="password"]', smoke_password)
-                    page.get_by_role("button", name="LOGIN", exact=False).first.click()
+                    page.get_by_role("button", name="Sign In", exact=False).first.click()
                     page.wait_for_timeout(3000)
                     page.get_by_role("button", name="My Trips", exact=False).first.click()
                     page.wait_for_timeout(1000)
@@ -140,8 +140,10 @@ class SmokeRunner:
                 try:
                     page.get_by_role("button", name="Plan", exact=False).first.click(timeout=5000)
                     page.get_by_text("Tokyo & Kyoto", exact=True).first.click(timeout=5000)
-                    page.get_by_text("Select departure & return dates", exact=False).first.click(timeout=5000)
-                    page.wait_for_timeout(300)
+                    date_placeholder = page.get_by_text("Select departure & return dates", exact=False)
+                    if date_placeholder.count() > 0 and date_placeholder.first.is_visible():
+                        date_placeholder.first.click(timeout=5000)
+                        page.wait_for_timeout(300)
                     page.evaluate("""() => {
                         const btns = Array.from(document.querySelectorAll('button')).filter(b =>
                             !b.disabled && /^([1-9]|[12][0-9]|3[01])$/.test(b.innerText.trim()) && b.offsetParent !== null

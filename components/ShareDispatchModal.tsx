@@ -116,6 +116,7 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
     : `Check out this ${schedule.length}-day ${destination} itinerary on TripGen: ${generatedLink}`;
 
   const handleWhatsApp = () => {
+    if (!generatedLink) return;
     window.open(
       `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
       '_blank',
@@ -124,10 +125,12 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
   };
 
   const handleSms = () => {
+    if (!generatedLink) return;
     window.location.href = `sms:?&body=${encodeURIComponent(shareMessage)}`;
   };
 
   const handleEmail = () => {
+    if (!generatedLink) return;
     const subject = `${tripTitle} — TripGen Itinerary`;
     window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
       buildSummaryText()
@@ -135,6 +138,7 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
   };
 
   const handleNativeShare = async () => {
+    if (!generatedLink) return;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
@@ -300,11 +304,11 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
               </div>
 
               {/* Quick Send Channels */}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted shrink-0">
                   SEND VIA
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={handleWhatsApp}

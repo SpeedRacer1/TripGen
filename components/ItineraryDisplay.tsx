@@ -355,14 +355,35 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     [schedule, formData.legs]
   );
 
+  // Invalidate cached share link whenever itinerary data changes (stop swap, refine, Edition II)
+  useEffect(() => {
+    setGeneratedLink('');
+  }, [data]);
+
   // Generate Link when modal opens
   useEffect(() => {
     if (showShareModal && !generatedLink) {
+      let cancelled = false;
       setIsGeneratingLink(true);
-      getShareLink().then((link) => {
-        setGeneratedLink(link);
-        setIsGeneratingLink(false);
-      });
+      getShareLink()
+        .then((link) => {
+          if (!cancelled) {
+            setGeneratedLink(link);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setToastMessage('Unable to generate share link. Please try again.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsGeneratingLink(false);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [showShareModal, generatedLink, getShareLink]);
 

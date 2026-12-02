@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   TripFormData,
   TripLeg,
@@ -37,6 +37,7 @@ interface TripFormProps {
   onSubmit: () => void;
   isLoading: boolean;
   userSettings: UserSettings;
+  onPreviewSample?: () => void;
 }
 
 const BUDGET_SYMBOLS: Record<TripBudget, string> = {
@@ -113,11 +114,13 @@ export const TripForm: React.FC<TripFormProps> = ({
   onSubmit,
   isLoading,
   userSettings,
+  onPreviewSample,
 }) => {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [showImportModal, setShowImportModal] = useState(false);
   const [importedBadges, setImportedBadges] = useState<string[]>([]);
   const [hasTrackedFormStart, setHasTrackedFormStart] = useState(false);
+  const boardingPassRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!hasTrackedFormStart && (formData.destination.trim().length > 0 || Boolean(formData.startDate) || Boolean(formData.endDate))) {
@@ -307,26 +310,45 @@ export const TripForm: React.FC<TripFormProps> = ({
     }
   };
 
-  const handleExampleClick = (example: string) => {
+  const handleExampleClick = (example: string, dayCount?: number) => {
     clearError('destination');
+    clearError('dates');
     const parts = example
       .split(/\s*&\s*/)
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const hasExistingDates = Boolean(formData.startDate && formData.endDate && totalSelectedDays > 0);
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const targetDays = hasExistingDates ? totalSelectedDays : Math.max(1, dayCount || 6);
+    const effectiveStart = hasExistingDates ? formData.startDate : addDaysIso(todayIso, 14);
+    const effectiveEnd = hasExistingDates
+      ? formData.endDate
+      : addDaysIso(effectiveStart, targetDays - 1);
+
     if (parts.length >= 2) {
-      const total = totalSelectedDays || 6;
       const even = splitEvenly(
         parts.map((city) => ({ destination: city, days: 1 })),
-        total
+        targetDays
       );
-      syncMultiCityState(even, formData.startDate, Boolean(totalSelectedDays));
+      syncMultiCityState(even, effectiveStart, true);
     } else {
       setFormData((prev) => ({
         ...prev,
         destination: example,
+        startDate: effectiveStart,
+        endDate: effectiveEnd,
         legs: undefined,
       }));
+    }
+
+    trackEvent('sample_route_selected', { source: 'passport_stamp' });
+
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      boardingPassRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
@@ -490,6 +512,20 @@ export const TripForm: React.FC<TripFormProps> = ({
             composed around how you travel.
           </span>
         </p>
+
+        {onPreviewSample && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onPreviewSample}
+              data-testid="explore-sample-btn"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-paper-card/85 hover:bg-matcha-inset/80 border border-leaf-rule hover:border-matcha-deep text-xs font-mono uppercase tracking-[0.12em] font-semibold text-matcha-deep transition-colors shadow-xs"
+            >
+              <span>Explore a live sample</span>
+              <ArrowRightIcon className="w-3.5 h-3.5 text-persimmon" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Passport Stamp Sample Routes (Below Boarding Pass on mobile; below Masthead on desktop) */}
@@ -501,7 +537,10 @@ export const TripForm: React.FC<TripFormProps> = ({
       </div>
 
       {/* 3. Streamlined Luxury Boarding Pass (Immediately after headline on mobile; right column on desktop) */}
-      <div className="order-2 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2">
+      <div
+        ref={boardingPassRef}
+        className="order-2 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:row-span-2 scroll-mt-24"
+      >
         <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_28px_60px_-30px_rgba(16,26,18,0.22)] overflow-hidden">
           {/* 1. Deep Matcha Airline Band */}
           <div className="bg-matcha-deep text-white px-5 sm:px-7 py-3.5 flex items-center justify-between gap-3">
