@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { DaySchedule, TripFormData } from '../types';
 import { TiltPostcard } from './ds/TiltPostcard';
 import { CheckIcon, CloseIcon, CopyIcon, ShareIcon } from './ds/EditorialIcons';
-import { SPRING_EDITORIAL, SPRING_SNAPPY } from './ds/motion';
+import { SPRING_EDITORIAL, SPRING_SNAPPY, SPRING_TACTILE } from './ds/motion';
 
 interface ShareDispatchModalProps {
   tripTitle: string;
@@ -43,6 +43,15 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
   const [personalNote, setPersonalNote] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const copyLinkTimerRef = useRef<number | null>(null);
+  const copySummaryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyLinkTimerRef.current) window.clearTimeout(copyLinkTimerRef.current);
+      if (copySummaryTimerRef.current) window.clearTimeout(copySummaryTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -85,17 +94,21 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
   const handleCopyLink = () => {
     if (!generatedLink) return;
     navigator.clipboard?.writeText(generatedLink).catch(() => {});
+    if (copyLinkTimerRef.current) window.clearTimeout(copyLinkTimerRef.current);
+    setCopiedSummary(false);
     setCopiedLink(true);
     onToast('Share link copied!');
-    window.setTimeout(() => setCopiedLink(false), 2200);
+    copyLinkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 2200);
   };
 
   const handleCopySummary = () => {
     if (!generatedLink) return;
     navigator.clipboard?.writeText(buildSummaryText()).catch(() => {});
+    if (copySummaryTimerRef.current) window.clearTimeout(copySummaryTimerRef.current);
+    setCopiedLink(false);
     setCopiedSummary(true);
     onToast('Postcard summary copied!');
-    window.setTimeout(() => setCopiedSummary(false), 2200);
+    copySummaryTimerRef.current = window.setTimeout(() => setCopiedSummary(false), 2200);
   };
 
   const shareMessage = personalNote.trim()
@@ -181,14 +194,46 @@ export const ShareDispatchModal: React.FC<ShareDispatchModalProps> = ({
 
         {/* Postcard Preview + Personal Note */}
         <div className="p-5 sm:p-6 space-y-4">
-          <TiltPostcard
-            title={tripTitle}
-            subtitle={postcardSubtitle}
-            routeStamp={destination.toUpperCase()}
-            metaStamp={`${schedule.length} DAYS`}
-            editionLabel="POSTCARD"
-            imageUrl={heroPhotoUrl || null}
-          />
+          <div className="relative">
+            <TiltPostcard
+              title={tripTitle}
+              subtitle={postcardSubtitle}
+              routeStamp={destination.toUpperCase()}
+              metaStamp={`${schedule.length} DAYS`}
+              editionLabel="POSTCARD"
+              imageUrl={heroPhotoUrl || null}
+            />
+
+            <AnimatePresence>
+              {(copiedLink || copiedSummary) && (
+                <motion.div
+                  key={copiedLink ? 'copied-link-stamp' : 'copied-summary-stamp'}
+                  aria-hidden="true"
+                  initial={
+                    prefersReduced
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 1.55, rotate: -14 }
+                  }
+                  animate={
+                    prefersReduced
+                      ? { opacity: 1 }
+                      : { opacity: 1, scale: 1, rotate: -7 }
+                  }
+                  exit={
+                    prefersReduced
+                      ? { opacity: 0 }
+                      : { opacity: 0, scale: 0.94, rotate: -5 }
+                  }
+                  transition={prefersReduced ? { duration: 0.15 } : SPRING_TACTILE}
+                  className="pointer-events-none absolute top-3.5 right-3.5 z-20 px-3 py-1.5 rounded-xl border-2 border-dashed border-persimmon-soft bg-persimmon/95 text-white shadow-lg backdrop-blur-[1px]"
+                >
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] whitespace-nowrap">
+                    {copiedLink ? 'COPIED · AIRMAIL' : 'SUMMARY · STAMPED'}
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <div>
             <label
