@@ -6,3 +6,4 @@ functions/lib/
 .env.local
 .DS_Store
 .agents/teamwork/
+eval-results/

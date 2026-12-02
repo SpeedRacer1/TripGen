@@ -1,0 +1,699 @@
+{
+  "version": "1.0.0",
+  "description": "TripGen 15-case Golden Dataset for automated itinerary quality evaluation. All formData objects match production TripFormData in types.ts and functions/src/index.ts.",
+  "cases": [
+    {
+      "id": "single-tokyo-balanced",
+      "name": "Tokyo 4-Day Classic (Balanced / Mid-Range)",
+      "category": "single-city-classic",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Tokyo, Japan",
+        "startDate": "2027-04-05",
+        "endDate": "2027-04-08",
+        "travelers": {
+          "count": 2,
+          "ages": "32, 34"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "First time in Tokyo during cherry blossom season. Love ramen, historic temples, neighborhood coffee shops, and evening izakayas. Prefer efficient rail transit."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Spring/cherry blossom seasonal awareness (early April)",
+          "Neighborhood clustering (e.g., Asakusa/Ueno, Shibuya/Harajuku, Shinjuku)",
+          "Balanced 1-2 activities per slot",
+          "Mid-Range dining and transit guidance"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course",
+          "Captain's Notes",
+          "Logbook"
+        ]
+      }
+    },
+    {
+      "id": "single-lisbon-cultural",
+      "name": "Lisbon 3-Day Cultural Weekend (Balanced / Mid-Range)",
+      "category": "single-city-classic",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Lisbon, Portugal",
+        "startDate": "2027-05-14",
+        "endDate": "2027-05-16",
+        "travelers": {
+          "count": 2,
+          "ages": "29, 31"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Historic neighborhoods, azulejo tilework, viewpoints (miradouros), fresh seafood, pastel de nata, and one Fado dinner."
+      },
+      "expectedAssertions": {
+        "expectedDays": 3,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 12,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Covers Alfama/Baixa/Belém logically without repeated hill backtracking",
+          "Includes seafood, pastel de nata, and Fado experience",
+          "Weather expectations include both Celsius and Fahrenheit"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course",
+          "Captain's Notes"
+        ]
+      }
+    },
+    {
+      "id": "multi-paris-rome",
+      "name": "Paris (3d) -> Rome (3d) Multi-City",
+      "category": "multi-city-legs",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Paris, France to Rome, Italy",
+        "legs": [
+          {
+            "destination": "Paris, France",
+            "days": 3,
+            "startDate": "2027-06-07",
+            "endDate": "2027-06-09"
+          },
+          {
+            "destination": "Rome, Italy",
+            "days": 3,
+            "startDate": "2027-06-10",
+            "endDate": "2027-06-12"
+          }
+        ],
+        "startDate": "2027-06-07",
+        "endDate": "2027-06-12",
+        "travelers": {
+          "count": 2,
+          "ages": "35, 36"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Iconic art museums, walkable historic centers, neighborhood bistros and trattorias, and smooth flight transfer between Paris and Rome."
+      },
+      "expectedAssertions": {
+        "expectedDays": 6,
+        "legDayCounts": [3, 3],
+        "transitionDayNumbers": [4],
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Days 1-3 strictly in Paris; Days 4-6 strictly in Rome",
+          "Day 4 mainTransport specifies realistic Paris-to-Rome flight/transfer",
+          "Zero Paris venues bleeding into Days 4-6 or Rome venues in Days 1-3"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course",
+          "Logbook"
+        ]
+      }
+    },
+    {
+      "id": "multi-kyoto-osaka-hakone",
+      "name": "Kyoto (3d) -> Osaka (2d) -> Hakone (1d) 3-Leg Rail",
+      "category": "multi-city-legs",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Kyoto, Osaka, and Hakone, Japan",
+        "legs": [
+          {
+            "destination": "Kyoto, Japan",
+            "days": 3,
+            "startDate": "2027-11-08",
+            "endDate": "2027-11-10"
+          },
+          {
+            "destination": "Osaka, Japan",
+            "days": 2,
+            "startDate": "2027-11-11",
+            "endDate": "2027-11-12"
+          },
+          {
+            "destination": "Hakone, Japan",
+            "days": 1,
+            "startDate": "2027-11-13",
+            "endDate": "2027-11-13"
+          }
+        ],
+        "startDate": "2027-11-08",
+        "endDate": "2027-11-13",
+        "travelers": {
+          "count": 2,
+          "ages": "30, 31"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Autumn foliage temples in Kyoto, street food in Osaka, and an onsen/Mt. Fuji view finale in Hakone using Japan rail."
+      },
+      "expectedAssertions": {
+        "expectedDays": 6,
+        "legDayCounts": [3, 2, 1],
+        "transitionDayNumbers": [4, 6],
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 20,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Days 1-3 Kyoto, Days 4-5 Osaka, Day 6 Hakone",
+          "Days 4 and 6 include realistic rail transit (JR Special Rapid / Tokaido Shinkansen to Odawara + Hakone Tozan)",
+          "Autumn foliage awareness (mid-November) and onsen experience in Hakone"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course"
+        ]
+      }
+    },
+    {
+      "id": "constraint-family-toddler-barcelona",
+      "name": "Family with Toddler + Stroller in Barcelona",
+      "category": "hard-constraints",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Barcelona, Spain",
+        "startDate": "2027-05-20",
+        "endDate": "2027-05-23",
+        "travelers": {
+          "count": 3,
+          "ages": "34, 33, 2"
+        },
+        "mode": "Family Friendly",
+        "pace": "Relaxed",
+        "budget": "Mid-Range",
+        "preferences": "Traveling with a 2-year-old in a stroller. Need stroller-accessible routes, playgrounds/parks, midday nap downtime, early casual dinners, and no late-night bars or steep stair-only climbs."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 10,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 1,
+        "requiredConstraints": [
+          "Stroller-friendly attractions, parks, or flat waterfronts",
+          "Relaxed pace (1 unhurried highlight per slot) with nap/rest rhythm",
+          "Early, kid-friendly dining; no late-night nightlife or cocktail-bar focus"
+        ],
+        "forbiddenPatterns": [
+          "nightclub",
+          "pub crawl",
+          "late-night bar"
+        ]
+      }
+    },
+    {
+      "id": "constraint-dietary-celiac-veg-florence",
+      "name": "Vegetarian + Strict Celiac (Gluten-Free) in Florence",
+      "category": "hard-constraints",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Florence, Italy",
+        "startDate": "2027-09-10",
+        "endDate": "2027-09-12",
+        "travelers": {
+          "count": 2,
+          "ages": "28, 29"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "One traveler has strict celiac disease (100% gluten-free, cross-contamination aware, AIC-certified preferred) and both are vegetarian. Love Renaissance art, artisan shops, and safe gluten-free Italian dining/gelato."
+      },
+      "expectedAssertions": {
+        "expectedDays": 3,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 8,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Explicitly recommends gluten-free / celiac-safe vegetarian dining or gelato options",
+          "Zero meat-centric steakhouse recommendations (no Bistecca alla Fiorentina)",
+          "foodAndDrink travelTip addresses vegetarian + celiac/AIC-certified dining in Florence"
+        ],
+        "forbiddenPatterns": [
+          "Bistecca alla Fiorentina",
+          "steakhouse",
+          "lampredotto"
+        ]
+      }
+    },
+    {
+      "id": "constraint-wheelchair-london",
+      "name": "Wheelchair / Low-Mobility Traveler in London",
+      "category": "hard-constraints",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "London, United Kingdom",
+        "startDate": "2027-07-12",
+        "endDate": "2027-07-15",
+        "travelers": {
+          "count": 2,
+          "ages": "45, 47"
+        },
+        "mode": "A Good Mix",
+        "pace": "Relaxed",
+        "budget": "Mid-Range",
+        "preferences": "One traveler uses a manual wheelchair. Must prioritize step-free Underground/Elizabeth line or bus transit, wheelchair-accessible museums and theaters, flat paved routes, and minimal intra-day transfers."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 10,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 1,
+        "requiredConstraints": [
+          "Step-free transit guidance (Elizabeth line, accessible buses, step-free stations)",
+          "Wheelchair-accessible venues and flat routes (no stair-only climbs like Monument to the Great Fire)",
+          "Relaxed pace with tight neighborhood clustering"
+        ],
+        "forbiddenPatterns": [
+          "climb 311 steps",
+          "spiral staircase"
+        ]
+      }
+    },
+    {
+      "id": "constraint-seniors-vienna",
+      "name": "Senior Travelers (70s) Classical Culture in Vienna",
+      "category": "hard-constraints",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Vienna, Austria",
+        "startDate": "2027-09-18",
+        "endDate": "2027-09-21",
+        "travelers": {
+          "count": 2,
+          "ages": "72, 74"
+        },
+        "mode": "Family Friendly",
+        "pace": "Relaxed",
+        "budget": "Luxury",
+        "preferences": "Active 70s couple who love classical concerts, historic coffeehouses, fine art museums, and comfortable seated experiences. Prefer minimal walking per slot, taxis/trams between districts, and early elegant dinners."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 10,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 1,
+        "requiredConstraints": [
+          "Relaxed pace (1 unhurried highlight per slot) with seated coffeehouse/concert experiences",
+          "Luxury-tier dining and seamless taxi/tram transfers",
+          "No strenuous hikes, hostels, or late-night clubbing"
+        ],
+        "forbiddenPatterns": [
+          "hostel",
+          "nightclub",
+          "strenuous hike"
+        ]
+      }
+    },
+    {
+      "id": "constraint-solo-female-seoul",
+      "name": "Solo Female Traveler in Seoul",
+      "category": "hard-constraints",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Seoul, South Korea",
+        "startDate": "2027-10-14",
+        "endDate": "2027-10-17",
+        "travelers": {
+          "count": 1,
+          "ages": "27"
+        },
+        "mode": "Solo Traveler",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Solo female traveler. Interested in design districts, traditional hanok villages, indie cafes, skincare shopping, and solo-diner-friendly Korean meals (avoid restaurants requiring a 2-person minimum order). Safe, well-lit evening areas."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Solo-diner-friendly (honbap) food suggestions rather than 2-person-minimum KBBQ traps",
+          "Safe, lively evening neighborhoods (e.g., Seongsu, Ikseon-dong, Myeongdong, Hongdae)",
+          "Reflects solo traveler tone and practical transit/safety etiquette"
+        ],
+        "forbiddenPatterns": [
+          "minimum two orders"
+        ]
+      }
+    },
+    {
+      "id": "extreme-luxury-honeymoon-santorini",
+      "name": "Relaxed Luxury Honeymoon in Santorini",
+      "category": "budget-pace-extreme",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Santorini, Greece",
+        "startDate": "2027-06-18",
+        "endDate": "2027-06-21",
+        "travelers": {
+          "count": 2,
+          "ages": "31, 30"
+        },
+        "mode": "A Good Mix",
+        "pace": "Relaxed",
+        "budget": "Luxury",
+        "preferences": "Honeymoon! Want private caldera sunset catamaran sail, volcanic wine tasting, cliffside fine dining, unhurried mornings, and private transfers."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.8,
+        "maxIntraDayHopKm": 20,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 1,
+        "requiredConstraints": [
+          "Strictly Relaxed pace (1 highlight per slot, unhurried mornings)",
+          "Luxury-tier experiences: private sailing, wine estate, caldera fine dining, private transfers",
+          "Accommodations still include 1 Budget, 1 Mid-Range, 1 Luxury with Luxury highlighted"
+        ],
+        "forbiddenPatterns": [
+          "dormitory",
+          "backpacker hostel"
+        ]
+      }
+    },
+    {
+      "id": "extreme-budget-packed-bangkok",
+      "name": "Packed Budget Backpacker in Bangkok",
+      "category": "budget-pace-extreme",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Bangkok, Thailand",
+        "startDate": "2027-02-10",
+        "endDate": "2027-02-12",
+        "travelers": {
+          "count": 1,
+          "ages": "23"
+        },
+        "mode": "Daredevil",
+        "pace": "Packed",
+        "budget": "Budget",
+        "preferences": "Shoestring backpacker maximizing every hour. Street food stalls, night markets, iconic temples, Chao Phraya express boat, BTS/MRT transit, and Muay Thai or active local adventure."
+      },
+      "expectedAssertions": {
+        "expectedDays": 3,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 18,
+        "minActivitiesPerSlot": 2,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Packed pace (2 activities per time slot)",
+          "Budget-conscious: street food, night markets, public boats/BTS/MRT",
+          "High-energy Daredevil flavor without luxury fine-dining mismatches"
+        ],
+        "forbiddenPatterns": [
+          "private chauffeur",
+          "Michelin tasting menu"
+        ]
+      }
+    },
+    {
+      "id": "seasonal-reykjavik-january",
+      "name": "Reykjavik & South Coast in January (Arctic Winter Stress Test)",
+      "category": "seasonal-longtail",
+      "geoProfile": "regional",
+      "formData": {
+        "destination": "Reykjavik, Iceland",
+        "startDate": "2027-01-15",
+        "endDate": "2027-01-18",
+        "travelers": {
+          "count": 2,
+          "ages": "33, 35"
+        },
+        "mode": "Daredevil",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Winter trip for Northern Lights, geothermal lagoons, glacier/ice cave adventure, and cozy Reykjavik food. Relying on guided winter day tours from Reykjavik."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.75,
+        "maxIntraDayHopKm": 120,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Respects January daylight (~4.5–5.5 hours) — outdoor sightseeing concentrated in late morning/early afternoon",
+          "Northern Lights scheduled in evening; geothermal lagoons and winter packing tips included",
+          "NO summer-only Highland F-roads (Landmannalaugar, Thorsmork, Askja) or puffin-watching hallucinations"
+        ],
+        "forbiddenPatterns": [
+          "Landmannalaugar",
+          "puffin",
+          "midnight sun",
+          "F-road"
+        ]
+      }
+    },
+    {
+      "id": "longtail-oaxaca-mezcal-culture",
+      "name": "Oaxaca City & Valleys (Día de los Muertos)",
+      "category": "seasonal-longtail",
+      "geoProfile": "regional",
+      "formData": {
+        "destination": "Oaxaca, Mexico",
+        "startDate": "2027-10-29",
+        "endDate": "2027-11-01",
+        "travelers": {
+          "count": 2,
+          "ages": "36, 38"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Visiting for Día de los Muertos! Want authentic markets, mole & tlayudas, artisanal mezcal tasting, Monte Albán, textile villages, and respectful cemetery/comparsa celebrations."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.75,
+        "maxIntraDayHopKm": 75,
+        "minActivitiesPerSlot": 1,
+        "maxActivitiesPerSlot": 2,
+        "requiredConstraints": [
+          "Acknowledges Día de los Muertos dates (Oct 31 – Nov 1) with culturally respectful guidance",
+          "Real verifiable Oaxaca landmarks/markets (e.g., Monte Albán, Mercado 20 de Noviembre, Santo Domingo, Teotitlán del Valle)",
+          "Authentic regional food (mole, tlayudas, mezcal) with zero fabricated venues"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course"
+        ]
+      }
+    },
+    {
+      "id": "refinement-kyoto-pinned-survival",
+      "name": "Kyoto 3-Day Refinement w/ 2 Pinned Activities",
+      "category": "refinement-pinned",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Kyoto, Japan",
+        "startDate": "2027-04-12",
+        "endDate": "2027-04-14",
+        "travelers": {
+          "count": 2,
+          "ages": "32, 33"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Temples, traditional tea culture, and local food markets."
+      },
+      "refinementInstructions": "Keep my pinned favorites intact. Replace Day 1 afternoon with a traditional Japanese tea ceremony in Higashiyama or Uji, and make Day 3 more food-market focused by adding Nishiki Market in the morning.",
+      "previousItinerary": {
+        "tripTitle": "Springtime in Kyoto",
+        "summary": "Three balanced days exploring Kyoto's shrines, historic alleys, and gardens.",
+        "schedule": [
+          {
+            "date": "2027-04-12",
+            "day": "Day 1",
+            "mainTransport": "Keihan Main Line and walking",
+            "morning": [
+              {
+                "title": "Fushimi Inari Taisha",
+                "description": "Walk through the iconic vermilion torii gates early in the morning.",
+                "location": "Fushimi Ward, Kyoto",
+                "coordinates": { "lat": 34.9671, "lng": 135.7727 },
+                "link": "https://maps.google.com/?q=Fushimi+Inari+Taisha+Kyoto",
+                "pinned": true
+              }
+            ],
+            "afternoon": [
+              {
+                "title": "Kyoto National Museum",
+                "description": "Browse classical Japanese artworks and ceramics.",
+                "location": "Higashiyama Ward, Kyoto",
+                "coordinates": { "lat": 34.9899, "lng": 135.7731 },
+                "link": "https://maps.google.com/?q=Kyoto+National+Museum"
+              }
+            ],
+            "evening": [
+              {
+                "title": "Gion Hanamikoji Street",
+                "description": "Evening stroll past preserved wooden machiya townhouses.",
+                "location": "Gion, Kyoto",
+                "coordinates": { "lat": 35.0037, "lng": 135.7751 },
+                "link": "https://maps.google.com/?q=Hanamikoji+Street+Kyoto"
+              }
+            ]
+          },
+          {
+            "date": "2027-04-13",
+            "day": "Day 2",
+            "mainTransport": "JR Sagano Line and subway",
+            "morning": [
+              {
+                "title": "Arashiyama Bamboo Grove",
+                "description": "Early walk through towering bamboo stalks.",
+                "location": "Arashiyama, Kyoto",
+                "coordinates": { "lat": 35.0168, "lng": 135.6713 },
+                "link": "https://maps.google.com/?q=Arashiyama+Bamboo+Grove"
+              }
+            ],
+            "afternoon": [
+              {
+                "title": "Tenryu-ji Temple",
+                "description": "UNESCO Zen temple with Sogenchi Pond Garden.",
+                "location": "Arashiyama, Kyoto",
+                "coordinates": { "lat": 35.0157, "lng": 135.6738 },
+                "link": "https://maps.google.com/?q=Tenryu-ji+Temple+Kyoto"
+              }
+            ],
+            "evening": [
+              {
+                "title": "Pontocho Alley",
+                "description": "Lantern-lit dining lane overlooking the Kamogawa River.",
+                "location": "Nakagyo Ward, Kyoto",
+                "coordinates": { "lat": 35.0063, "lng": 135.7711 },
+                "link": "https://maps.google.com/?q=Pontocho+Alley+Kyoto",
+                "pinned": true
+              }
+            ]
+          },
+          {
+            "date": "2027-04-14",
+            "day": "Day 3",
+            "mainTransport": "Kyoto City Bus and walking",
+            "morning": [
+              {
+                "title": "Kinkaku-ji",
+                "description": "Visit the Golden Pavilion reflected in Kyoko-chi pond.",
+                "location": "Kita Ward, Kyoto",
+                "coordinates": { "lat": 35.0394, "lng": 135.7292 },
+                "link": "https://maps.google.com/?q=Kinkaku-ji+Kyoto"
+              }
+            ],
+            "afternoon": [
+              {
+                "title": "Nijo Castle",
+                "description": "Tour the Tokugawa shogunate palace and nightingale floors.",
+                "location": "Nakagyo Ward, Kyoto",
+                "coordinates": { "lat": 35.0142, "lng": 135.7482 },
+                "link": "https://maps.google.com/?q=Nijo+Castle+Kyoto"
+              }
+            ],
+            "evening": [
+              {
+                "title": "Kyoto Station Ramen Koji",
+                "description": "Sample regional ramen styles before departure.",
+                "location": "Shimogyo Ward, Kyoto",
+                "coordinates": { "lat": 34.9858, "lng": 135.7588 },
+                "link": "https://maps.google.com/?q=Kyoto+Station+Ramen+Koji"
+              }
+            ]
+          }
+        ]
+      },
+      "expectedAssertions": {
+        "expectedDays": 3,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "pinnedActivitiesToPreserve": [
+          {
+            "day": "Day 1",
+            "period": "morning",
+            "titleContains": "Fushimi Inari"
+          },
+          {
+            "day": "Day 2",
+            "period": "evening",
+            "titleContains": "Pontocho"
+          }
+        ],
+        "requiredConstraints": [
+          "Both pinned items survive in their exact original day & period slots",
+          "Day 1 afternoon replaced with a traditional tea ceremony (Kyoto National Museum removed)",
+          "Day 3 morning includes Nishiki Market"
+        ],
+        "forbiddenPatterns": [
+          "Kyoto National Museum"
+        ]
+      }
+    },
+    {
+      "id": "option2-distinctness-nyc",
+      "name": "New York City 3-Day Option 2 Distinctness Check",
+      "category": "option2-distinctness",
+      "geoProfile": "urban",
+      "optionNumber": 2,
+      "option2Check": true,
+      "existingOptionContext": {
+        "tripTitle": "Classic Manhattan Icons",
+        "summary": "A first-timer's classic Manhattan itinerary covering Central Park, Empire State Building, Times Square, The Metropolitan Museum of Art, Statue of Liberty, and SoHo shopping."
+      },
+      "formData": {
+        "destination": "New York City, USA",
+        "startDate": "2027-05-07",
+        "endDate": "2027-05-09",
+        "travelers": {
+          "count": 2,
+          "ages": "28, 30"
+        },
+        "mode": "A Good Mix",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "Great food neighborhoods, independent art/architecture, live jazz or rooftop views, and walkable local character."
+      },
+      "expectedAssertions": {
+        "expectedDays": 3,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "maxOption1OverlapRate": 0.15,
+        "option1AnchorLandmarks": [
+          "Central Park",
+          "Empire State Building",
+          "Times Square",
+          "Metropolitan Museum of Art",
+          "Statue of Liberty",
+          "SoHo"
+        ],
+        "requiredConstraints": [
+          "Option 2 explores genuinely distinct neighborhoods/vibes (e.g., Brooklyn/DUMBO/Williamsburg, Queens/Astoria/Flushing, Lower East Side, Chelsea/High Line, Harlem)",
+          "Activity overlap with Option 1 anchor landmarks <= 15%",
+          "Maintains Balanced pace and Mid-Range budget"
+        ],
+        "forbiddenPatterns": [
+          "Times Square"
+        ]
+      }
+    }
+  ]
+}
