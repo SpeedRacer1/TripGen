@@ -20,8 +20,8 @@ TripGen v1 product analytics uses **Firebase Analytics (GA4)** (`measurementId: 
 | 4 | `trip_generation_failed` | Itinerary generation throws an error | `error_type` |
 | 5 | `itinerary_option2_generated` | Alternate Option 2 itinerary generation succeeds | _(none)_ |
 | 6 | `trip_saved` | Signed-in user saves a trip to **My Trips** | _(none)_ |
-| 7 | `trip_shared` | User generates a shareable `#trip=` (or fallback `#share=`) link | _(none)_ |
-| 8 | `shared_trip_viewed` | Recipient successfully loads a shared trip from `#trip=` or `#share=` | _(none)_ |
+| 7 | `trip_shared` | User generates or dispatches a shareable `/trip/{id}` (or fallback `#share=`) link | `channel` (`link_created` \| `legacy_hash` \| `copy` \| `summary` \| `whatsapp` \| `sms` \| `email` \| `native`) |
+| 8 | `shared_trip_viewed` | Recipient successfully loads a shared trip from `/trip/{id}`, `?trip=`, `#trip=`, or `#share=` | `channel` *(from `utm_medium`, if present)* |
 | 9 | `trip_exported` | User downloads an Excel (`.xlsx`) export from `ItineraryDisplay` | _(none)_ |
 | 10 | `auth_completed` | User completes email login, email registration, or Google sign-in | `method` (`email` \| `google`), `mode` (`login` \| `register`) |
 | 11 | `sample_route_selected` | User taps a curated Passport Stamp starter route in `TripForm` | `source` (`passport_stamp`) |
