@@ -879,7 +879,9 @@ export const generateItinerary = onCall(
       request.rawRequest.ip ||
       "unknown";
 
-    await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
+    if (!isAgentBypassRequest(request.rawRequest.headers["x-tripgen-agent-key"])) {
+      await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
+    }
 
     const apiKey = geminiApiKey.value();
     if (!apiKey) {
