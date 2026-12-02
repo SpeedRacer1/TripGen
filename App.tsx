@@ -550,12 +550,11 @@ const App: React.FC = () => {
   const handleGenerateShareLink = async (): Promise<string> => {
     if (!itinerary) return "";
     
-    // Construct base URL. 
-    // We strictly handle 'blob:' URLs which occur in some preview environments
-    // by falling back to the origin, as blob paths (UUIDs) are not persistent/shareable.
-    let baseUrl = window.location.href.split('#')[0];
+    // Construct clean base URL (strip query params like ?utm_* or ?sample=).
+    // Strictly handle 'blob:' URLs which occur in some preview environments.
+    let baseUrl = `${window.location.origin}${window.location.pathname}`;
     if (baseUrl.startsWith('blob:') || window.location.protocol === 'blob:') {
-        baseUrl = window.location.origin + '/';
+      baseUrl = window.location.origin + '/';
     }
 
     // Attempt to use Firestore for a cleaner, faster-loading link
@@ -631,6 +630,21 @@ const App: React.FC = () => {
   if (isLoading) {
     return <TripLoadingScreen formData={formData} />;
   }
+
+  const handlePreviewSample = () => {
+    setError(null);
+    setIsSharedView(false);
+    setShowSharedArrival(false);
+    setActiveSavedTripId(null);
+    setFormData(SAMPLE_ITINERARY_FORM);
+    setItinerary(SAMPLE_ITINERARY_RESPONSE);
+    setView('HOME');
+    trackEvent('sample_preview_opened');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const isSharedFloatingBarVisible =
+    view === 'HOME' && isSharedView && Boolean(itinerary) && !showSharedArrival;
 
   const navItems: { id: ViewState; label: string; ariaLabel: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'HOME', label: 'Plan', ariaLabel: 'Plan', icon: <SparkIcon className="w-4 h-4" /> },
@@ -751,7 +765,11 @@ const App: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-10 pb-28 md:pb-16">
+      <main
+        className={`relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-10 ${
+          isSharedFloatingBarVisible ? 'pb-44 md:pb-24' : 'pb-28 md:pb-16'
+        }`}
+      >
         {error && (
           <div className="bg-persimmon-soft border border-persimmon/30 text-ink-900 px-5 py-4 rounded-2xl mb-6 text-sm flex items-center justify-between gap-3">
             <span>{error}</span>
@@ -775,6 +793,7 @@ const App: React.FC = () => {
                 onSubmit={() => handleFormSubmit()}
                 isLoading={isLoading}
                 userSettings={userSettings}
+                onPreviewSample={handlePreviewSample}
               />
             </div>
           ) : (
@@ -924,13 +943,14 @@ const App: React.FC = () => {
       </main>
 
       {/* Shared View Recipient Arrival Postcard + Clone & Remix Dock */}
-      {isSharedView && itinerary && (
+      {view === 'HOME' && isSharedView && itinerary && (
         <SharedTripArrival
           formData={formData}
           itinerary={itinerary}
           showArrivalCard={showSharedArrival}
           onOpenItinerary={() => setShowSharedArrival(false)}
           onRemixTrip={() => {
+            trackEvent('shared_trip_remixed');
             setShowSharedArrival(false);
             setIsSharedView(false);
             setItinerary(null);

@@ -7,6 +7,7 @@ export interface PassportStampItem {
   country: string;
   code: string;
   days: string;
+  dayCount: number;
   shape: 'circle' | 'rect' | 'octagon' | 'oval';
   ink: 'persimmon' | 'matcha' | 'ink';
   rotation: number;
@@ -20,6 +21,7 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     country: 'JAPAN',
     code: 'TYO · KYO',
     days: '7 DAYS',
+    dayCount: 7,
     shape: 'circle',
     ink: 'persimmon',
     rotation: -2,
@@ -32,6 +34,7 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     country: 'PORTUGAL',
     code: 'LIS · OPO',
     days: '6 DAYS',
+    dayCount: 6,
     shape: 'rect',
     ink: 'matcha',
     rotation: 1.8,
@@ -44,6 +47,7 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     country: 'ITALY',
     code: 'NAP · AMA',
     days: '5 DAYS',
+    dayCount: 5,
     shape: 'octagon',
     ink: 'ink',
     rotation: 2,
@@ -56,6 +60,7 @@ export const PASSPORT_STAMPS: PassportStampItem[] = [
     country: 'EUROPE',
     code: 'ROM · LON',
     days: '8 DAYS',
+    dayCount: 8,
     shape: 'oval',
     ink: 'matcha',
     rotation: -1.8,
@@ -130,7 +135,7 @@ const StampEmblem: React.FC<{ shape: PassportStampItem['shape']; className?: str
 
 interface PassportStampGridProps {
   selectedDestination: string;
-  onSelect: (destination: string) => void;
+  onSelect: (destination: string, dayCount: number) => void;
 }
 
 export const PassportStampGrid: React.FC<PassportStampGridProps> = ({
@@ -172,7 +177,7 @@ export const PassportStampGrid: React.FC<PassportStampGridProps> = ({
             <motion.button
               key={stamp.destination}
               type="button"
-              onClick={() => onSelect(stamp.destination)}
+              onClick={() => onSelect(stamp.destination, stamp.dayCount)}
               initial={false}
               animate={
                 prefersReduced

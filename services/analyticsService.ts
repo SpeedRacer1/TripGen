@@ -12,6 +12,9 @@ export type AnalyticsEventName =
   | 'trip_saved'
   | 'trip_shared'
   | 'shared_trip_viewed'
+  | 'shared_trip_remixed'
+  | 'sample_route_selected'
+  | 'sample_preview_opened'
   | 'trip_exported'
   | 'auth_completed';
 

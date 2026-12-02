@@ -24,3 +24,6 @@ TripGen v1 product analytics uses **Firebase Analytics (GA4)** (`measurementId: 
 | 8 | `shared_trip_viewed` | Recipient successfully loads a shared trip from `#trip=` or `#share=` | _(none)_ |
 | 9 | `trip_exported` | User downloads an Excel (`.xlsx`) export from `ItineraryDisplay` | _(none)_ |
 | 10 | `auth_completed` | User completes email login, email registration, or Google sign-in | `method` (`email` \| `google`), `mode` (`login` \| `register`) |
+| 11 | `sample_route_selected` | User taps a curated Passport Stamp starter route in `TripForm` | `source` (`passport_stamp`) |
+| 12 | `sample_preview_opened` | User taps **Explore a live sample** in `TripForm` to preview the verified Tokyo & Kyoto itinerary | _(none)_ |
+| 13 | `shared_trip_remixed` | Shared-link recipient taps **Remix Trip** from `SharedTripArrival` to load the route into the planner | _(none)_ |
