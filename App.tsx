@@ -569,12 +569,13 @@ const App: React.FC = () => {
         }
       }
 
-      // Save to public shared_trips collection
-      const docRef = await addDoc(collection(db, "shared_trips"), {
+      // Save to public shared_trips collection (strip undefined fields that Firestore rejects)
+      const payload = JSON.parse(JSON.stringify({
         formData,
         response: itinerary,
         createdAt: Date.now()
-      });
+      }));
+      const docRef = await addDoc(collection(db, "shared_trips"), payload);
       trackEvent('trip_shared');
       return `${baseUrl}#trip=${docRef.id}`;
     } catch (e: any) {
