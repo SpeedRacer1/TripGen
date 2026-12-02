@@ -165,40 +165,46 @@ const App: React.FC = () => {
       }
     });
 
-    const checkHash = async () => {
+    const checkSharedLink = async () => {
+      const pathname = window.location.pathname;
+      const searchParams = new URLSearchParams(window.location.search);
       const hash = window.location.hash;
-      
-      // OPTION 1: Fast Load from Firestore
-      if (hash.startsWith('#trip=')) {
-        const tripId = hash.substring(6);
-        if (tripId) {
-          setIsLoading(true);
-          try {
-            // Ensure auth for reading if rules require it
-            if (!auth.currentUser) {
-               try { await auth.signInAnonymously(); } catch (e) { /* ignore anon auth error for read */ }
-            }
-            const docRef = doc(db, "shared_trips", tripId);
-            const docSnap = await getDoc(docRef);
-            if (docSnap.exists()) {
-              const data = docSnap.data();
-              setFormData(data.formData);
-              setItinerary(data.response);
-              setIsSharedView(true);
-              setShowSharedArrival(true);
-              setActiveSavedTripId(null);
-              trackEvent('shared_trip_viewed');
-            } else {
-              setError("Trip not found.");
-            }
-          } catch (e) {
-            console.error("Read error", e);
-            setError("Could not retrieve trip.");
-          } finally {
-            setIsLoading(false);
+      const utmChannel = searchParams.get('utm_medium') || undefined;
+
+      const pathTripMatch = pathname.match(/^\/trip\/([A-Za-z0-9_-]{4,128})\/?$/);
+      const tripId =
+        (pathTripMatch && pathTripMatch[1]) ||
+        searchParams.get('trip') ||
+        (hash.startsWith('#trip=') ? hash.substring(6) : '');
+
+      // OPTION 1: Fast Load from Firestore (/trip/{id}, ?trip={id}, or legacy #trip={id})
+      if (tripId) {
+        setIsLoading(true);
+        try {
+          // Ensure auth for reading if rules require it
+          if (!auth.currentUser) {
+            try { await auth.signInAnonymously(); } catch (e) { /* ignore anon auth error for read */ }
           }
+          const docRef = doc(db, "shared_trips", tripId);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            setFormData(data.formData);
+            setItinerary(data.response);
+            setIsSharedView(true);
+            setShowSharedArrival(true);
+            setActiveSavedTripId(null);
+            trackEvent('shared_trip_viewed', utmChannel ? { channel: utmChannel } : undefined);
+          } else {
+            setError("Trip not found.");
+          }
+        } catch (e) {
+          console.error("Read error", e);
+          setError("Could not retrieve trip.");
+        } finally {
+          setIsLoading(false);
         }
-      } 
+      }
       // OPTION 2: Legacy Hash Decode (Fallback)
       else if (hash.startsWith('#share=')) {
         const shareData = hash.substring(7);
@@ -218,7 +224,7 @@ const App: React.FC = () => {
               setIsSharedView(true);
               setShowSharedArrival(true);
               setActiveSavedTripId(null);
-              trackEvent('shared_trip_viewed');
+              trackEvent('shared_trip_viewed', utmChannel ? { channel: utmChannel } : undefined);
             } catch (err) {
               setError("Could not load shared trip.");
             } finally {
@@ -226,12 +232,12 @@ const App: React.FC = () => {
             }
           } catch (e) {
             setError("Invalid shared link.");
-            window.history.replaceState({}, '', window.location.pathname);
+            window.history.replaceState({}, '', '/');
           }
         }
       }
     };
-    checkHash();
+    checkSharedLink();
     return () => unsubscribe();
   }, []);
 
@@ -550,14 +556,13 @@ const App: React.FC = () => {
   const handleGenerateShareLink = async (): Promise<string> => {
     if (!itinerary) return "";
     
-    // Construct clean base URL (strip query params like ?utm_* or ?sample=).
-    // Strictly handle 'blob:' URLs which occur in some preview environments.
-    let baseUrl = `${window.location.origin}${window.location.pathname}`;
-    if (baseUrl.startsWith('blob:') || window.location.protocol === 'blob:') {
-      baseUrl = window.location.origin + '/';
-    }
+    // Construct clean origin for path-based /trip/{id} links (with legacy #share= fallback).
+    const origin =
+      window.location.protocol === 'blob:' || !window.location.origin || window.location.origin === 'null'
+        ? 'https://tripgen.ai'
+        : window.location.origin;
 
-    // Attempt to use Firestore for a cleaner, faster-loading link
+    // Attempt to use Firestore for a cleaner, faster-loading link with dynamic OG preview
     try {
       // Ensure we have authentication (anonymous or otherwise) before writing
       if (!auth.currentUser) {
@@ -575,8 +580,8 @@ const App: React.FC = () => {
         createdAt: Date.now()
       }));
       const docRef = await addDoc(collection(db, "shared_trips"), payload);
-      trackEvent('trip_shared');
-      return `${baseUrl}#trip=${docRef.id}`;
+      trackEvent('trip_shared', { channel: 'link_created' });
+      return `${origin}/trip/${docRef.id}`;
     } catch (e: any) {
       // Suppress permission-denied warnings to avoid user confusion
       if (e.code !== 'permission-denied') {
@@ -587,8 +592,8 @@ const App: React.FC = () => {
       const jsonStr = JSON.stringify(formData);
       const bytes = new TextEncoder().encode(jsonStr);
       const binString = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join("");
-      trackEvent('trip_shared');
-      return `${baseUrl}#share=${btoa(binString)}`;
+      trackEvent('trip_shared', { channel: 'legacy_hash' });
+      return `${origin}/#share=${btoa(binString)}`;
     }
   };
 
@@ -607,13 +612,13 @@ const App: React.FC = () => {
       budget: "Mid-Range",
       preferences: ""
     });
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({}, '', '/');
   };
 
   const handleBackToPlanner = () => {
     setItinerary(null);
     setIsSharedView(false);
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({}, '', '/');
   };
 
   if (showDesignSystem) {
@@ -956,7 +961,7 @@ const App: React.FC = () => {
             setItinerary(null);
             setActiveSavedTripId(null);
             setView('HOME');
-            window.history.replaceState({}, '', window.location.pathname);
+            window.history.replaceState({}, '', '/');
             showToast('Route loaded into planner — customize and generate!');
           }}
           onPlanNew={() => {

@@ -334,7 +334,18 @@ export const TripForm: React.FC<TripFormProps> = ({
         parts.map((city) => ({ destination: city, days: 1 })),
         targetDays
       );
-      syncMultiCityState(even, effectiveStart, true);
+      const withDates = computeLegsWithDates(even, effectiveStart);
+      const joinedDestination = withDates
+        .map((l) => l.destination.trim())
+        .filter(Boolean)
+        .join(' & ');
+      setFormData((prev) => ({
+        ...prev,
+        destination: joinedDestination,
+        startDate: effectiveStart,
+        endDate: withDates[withDates.length - 1]?.endDate || effectiveEnd,
+        legs: withDates,
+      }));
     } else {
       setFormData((prev) => ({
         ...prev,
