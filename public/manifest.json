@@ -1,6 +1,6 @@
 {
   "short_name": "TripGen",
-  "name": "TripGen | AI Travel Planner",
+  "name": "TripGen — Tailored Travel Itineraries",
   "icons": [
     {
       "src": "favicon.ico",
@@ -20,6 +20,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#0a192f",
-  "background_color": "#f5f0e1"
+  "theme_color": "#F6F8F2",
+  "background_color": "#F6F8F2"
 }
