@@ -1401,3 +1401,132 @@ RULES:
   }
 );
 
+/**
+ * Read-only live growth metrics endpoint for internal agents (growth-lead / chief-of-staff).
+ * Protected by X-TripGen-Agent-Key matching process.env.TRIPGEN_AGENT_KEY.
+ */
+export const getGrowthMetrics = onRequest(
+  {
+    cors: true,
+    timeoutSeconds: 30,
+    memory: "256MiB",
+  },
+  async (req, res) => {
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.status(405).json({ error: "Method not allowed" });
+      return;
+    }
+
+    if (!isAgentBypassRequest(req.headers["x-tripgen-agent-key"])) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const rawDays = Number(req.query.days ?? 7);
+    const windowDays = Number.isFinite(rawDays)
+      ? Math.max(1, Math.min(30, Math.round(rawDays)))
+      : 7;
+
+    const nowMs = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const since24h = nowMs - dayMs;
+    const sinceWindow = nowMs - windowDays * dayMs;
+
+    try {
+      const [usersCountSnap, sharedTotalSnap, recentSharedSnap, rateLimitsSnap] =
+        await Promise.all([
+          db.collection("users").count().get(),
+          db.collection("shared_trips").count().get(),
+          db
+            .collection("shared_trips")
+            .where("createdAt", ">=", sinceWindow)
+            .orderBy("createdAt", "desc")
+            .limit(200)
+            .get(),
+          db.collection("rate_limits").limit(500).get(),
+        ]);
+
+      let shared24h = 0;
+      const recentSharedTrips: Array<{
+        id: string;
+        destination: string;
+        createdAt: number;
+        url: string;
+      }> = [];
+
+      recentSharedSnap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const createdAt = typeof data.createdAt === "number" ? data.createdAt : 0;
+        if (createdAt >= since24h) shared24h++;
+        if (recentSharedTrips.length < 10) {
+          recentSharedTrips.push({
+            id: docSnap.id,
+            destination: String(data.formData?.destination || "Unknown"),
+            createdAt,
+            url: `https://tripgen.ai/trip/${docSnap.id}`,
+          });
+        }
+      });
+
+      const todayKey = new Date(nowMs).toISOString().slice(0, 10);
+      const validDayKeys = new Set<string>();
+      for (let i = 0; i < windowDays; i++) {
+        validDayKeys.add(new Date(nowMs - i * dayMs).toISOString().slice(0, 10));
+      }
+
+      let gen24h = 0;
+      let guestGen24h = 0;
+      let userGen24h = 0;
+      let genWindow = 0;
+      let guestGenWindow = 0;
+      let userGenWindow = 0;
+
+      rateLimitsSnap.forEach((docSnap) => {
+        const id = docSnap.id;
+        // Skip swap_ and import_ rate-limit docs; count itinerary generations only
+        if (id.startsWith("swap_") || id.startsWith("import_")) return;
+        const dateKey = id.slice(-10);
+        if (!validDayKeys.has(dateKey)) return;
+
+        const count = Number(docSnap.data().count || 0);
+        const isUser = id.startsWith("user_");
+        genWindow += count;
+        if (isUser) userGenWindow += count;
+        else guestGenWindow += count;
+
+        if (dateKey === todayKey) {
+          gen24h += count;
+          if (isUser) userGen24h += count;
+          else guestGen24h += count;
+        }
+      });
+
+      res.status(200).json({
+        generatedAt: new Date(nowMs).toISOString(),
+        windowDays,
+        totals: {
+          users: usersCountSnap.data().count,
+          sharedTrips: sharedTotalSnap.data().count,
+        },
+        last24h: {
+          sharedTrips: shared24h,
+          generations: gen24h,
+          guestGenerations: guestGen24h,
+          userGenerations: userGen24h,
+        },
+        lastNDays: {
+          sharedTrips: recentSharedSnap.size,
+          generations: genWindow,
+          guestGenerations: guestGenWindow,
+          userGenerations: userGenWindow,
+        },
+        recentSharedTrips,
+      });
+    } catch (err: unknown) {
+      console.error("getGrowthMetrics error:", err);
+      res.status(500).json({ error: "Failed to load growth metrics." });
+    }
+  }
+);
+
+
