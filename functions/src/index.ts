@@ -82,6 +82,7 @@ interface GenerateItineraryRequest {
   existingOptionContext?: {
     tripTitle: string;
     summary: string;
+    activityTitles?: string[];
   };
 }
 
@@ -170,7 +171,7 @@ async function enforceRateLimit(
         throw new HttpsError(
           "resource-exhausted",
           action === "swap"
-            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your voyage!"
+            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your itinerary!"
             : action === "import"
               ? "You've reached the guest booking import limit for today. Sign in for free to keep importing trips!"
               : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
@@ -247,17 +248,57 @@ function buildExpectedDays(startDate?: string, endDate?: string): ExpectedDay[] 
   return days;
 }
 
+function resolveDestinationForDay(
+  formData: TripFormData,
+  dayDate?: string,
+  dayLabel?: string
+): string {
+  const fallback = (formData.destination || "").trim();
+  const validLegs = Array.isArray(formData.legs)
+    ? formData.legs.filter(
+        (l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0
+      )
+    : [];
+  if (validLegs.length <= 1) return fallback;
+
+  const iso = (dayDate || "").trim();
+  if (iso) {
+    for (const leg of validLegs) {
+      if (leg.startDate && leg.endDate && iso >= leg.startDate && iso <= leg.endDate) {
+        return leg.destination.trim();
+      }
+    }
+  }
+
+  const m = (dayLabel || "").match(/(\d+)/);
+  if (m) {
+    const dayNum = Number(m[1]);
+    let acc = 0;
+    for (const leg of validLegs) {
+      acc += leg.days;
+      if (dayNum <= acc) return leg.destination.trim();
+    }
+  }
+
+  return fallback;
+}
+
 function buildSingleOptionPrompt(
   formData: TripFormData,
   optionNumber: 1 | 2,
   refinementInstructions?: string,
   previousItinerary?: unknown,
-  existingOptionContext?: { tripTitle: string; summary: string },
+  existingOptionContext?: {
+    tripTitle: string;
+    summary: string;
+    activityTitles?: string[];
+  },
   ndjsonMode = false
 ): string {
   const destination = formData.destination.trim();
   const pace = formData.pace || "Balanced";
   const budget = formData.budget || "Mid-Range";
+  const mode = formData.mode || "A Good Mix";
   const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
   const validLegs = Array.isArray(formData.legs)
     ? formData.legs.filter((l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0)
@@ -282,40 +323,48 @@ function buildSingleOptionPrompt(
       : "";
 
   let prompt = `
-Create 1 thorough, Modern Editorial travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
+Create 1 thorough, refined, Modern Editorial travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
+Use warm, magazine-grade travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, and avoid nautical clichés ("voyage", "chart your course", "captain", "logbook", "bridge").
 
 Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and specify exact station-to-station or airport-to-airport inter-city transport with carrier/line and duration in mainTransport on transition days)
 - Dates: ${formData.startDate} to ${formData.endDate}${expectedDaysLine}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
+- Travel Style / Mode: ${mode}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
 - Specific Likes/Dislikes (Travel Notes): ${formData.preferences || "None specified"}
 ${legsSection}
 
 CRITICAL REQUIREMENTS:
-1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Pace and Budget Tier strictly.
-2. MUST-SEE ANCHOR COVERAGE & TRAVEL NOTES FULFILLMENT: For Option 1 (unless Travel Notes explicitly request off-the-beaten-path only), anchor the itinerary on the destination's iconic flagship landmarks proportional to trip length (e.g., Shibuya Crossing, Senso-ji, and Meiji Shrine in Tokyo; Fushimi Inari and Kiyomizu-dera in Kyoto; Statue of Liberty, 9/11 Memorial, Central Park, and Broadway/Times Square in NYC). Explicitly fulfill EVERY concrete request in Travel Notes (such as specific museums, university tours, Broadway shows, Pokémon/anime spots, sumo, or dietary/accessibility needs).
-3. PER-STOP ESTIMATED DURATION & REALISTIC TIME BUDGETS: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace.
-4. STATION-TO-STATION INTER-CITY TRANSIT: Whenever the route changes cities (via legs or multi-city destination), "mainTransport" on the transition day MUST name the exact origin station/airport, destination station/airport, line/train/carrier, and travel duration (e.g., "Tokaido Shinkansen from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m" or "High-speed Frecciarossa train from Roma Termini to Firenze Santa Maria Novella, ~1h 35m").
-5. LOCAL CULTURAL, DINING & FAMILY REALISM:
+1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
+2. ONE SPECIFIC VENUE PER ACTIVITY: Use a single, real, searchable landmark, museum, park, neighborhood, or restaurant name in "title" (e.g., "Blue Lagoon" or "Clube de Fado") and the neighborhood + city in "location". NEVER combine two different venues or transit + attraction into a single activity title (no "X & Y" compound titles).
+3. MUST-SEE ANCHOR COVERAGE & TRAVEL NOTES FULFILLMENT: For Option 1 (unless Travel Notes explicitly request off-the-beaten-path only), anchor the itinerary on the destination's iconic flagship landmarks proportional to trip length (e.g., Shibuya Crossing, Senso-ji, and Meiji Shrine in Tokyo; Fushimi Inari and Kiyomizu-dera in Kyoto; Statue of Liberty, 9/11 Memorial, Central Park, and Broadway/Times Square in NYC). Explicitly fulfill EVERY concrete request in Travel Notes (such as specific museums, university tours, Broadway shows, Pokémon/anime spots, sumo, or dietary/accessibility needs).
+4. PER-STOP ESTIMATED DURATION & REALISTIC TIME BUDGETS: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace.
+5. STATION-TO-STATION INTER-CITY TRANSIT: Whenever the route changes cities (via legs or multi-city destination), "mainTransport" on the transition day MUST name the exact origin station/airport, destination station/airport, line/train/carrier, and travel duration (e.g., "Tokaido Shinkansen from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m" or "High-speed Frecciarossa train from Roma Termini to Firenze Santa Maria Novella, ~1h 35m").
+6. LOCAL CULTURAL, DINING & FAMILY REALISM:
    - Respect local dining hours: do NOT schedule early 5:30–7:00 PM sit-down dinners or tapas in late-dining cultures (Spain, Italy, Argentina, Greece, etc., where kitchens open at 8:00 PM+). When traveling with toddlers/young children in late-dining countries, explicitly note local dinner hours and suggest bakeries, markets, cafés, or apartment/hotel meals for early dinners.
    - For toddlers/young kids, avoid tiny crowded tourist-ringed plazas or crowded exterior-only shopping boulevards as multi-hour stops; favor car-free/open spaces, parks, beaches, and interactive museums.
    - For family or long-haul trips, keep Day 1 arrival flexible (unscheduled neighborhood stroll, quiet terrace, nap/jet-lag buffer) instead of rigid back-to-back afternoon blocks.
    - When traveling with toddlers, strollers, or mobility needs, include specific step-free/stroller transit caveats (e.g., non-adapted metro stations) in travelTips.
-6. Use REAL, specific, searchable landmark, attraction, park, museum, or restaurant names in "title" and the neighborhood + city in "location". Cluster stops by neighborhood each day to minimize cross-town zig-zagging.
-7. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
-8. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
-9. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
-10. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
-11. BRAND VOICE: Write warm, concise, magazine-grade Modern Editorial copy. Never use legacy nautical metaphors ("Chart Your Course", "Voyage", "Captain's Notes", "Logbook", "Bridge").
+7. TIGHT NEIGHBORHOOD CLUSTERING: Cluster each day's Morning, Afternoon, and Evening stops within the same or adjacent neighborhoods so consecutive stops are a short walk or quick transit ride apart. Avoid cross-city zig-zagging or unnecessary distant day trips unless explicitly requested.
+8. ZERO DUPLICATES: Never repeat the same venue, landmark, or restaurant across different days.
+9. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
+10. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
+11. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
+12. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
 `;
 
   if (optionNumber === 2 && existingOptionContext) {
+    const avoidList =
+      Array.isArray(existingOptionContext.activityTitles) &&
+      existingOptionContext.activityTitles.length > 0
+        ? `\nDO NOT REPEAT these Option 1 places: ${existingOptionContext.activityTitles.slice(0, 40).join("; ")}.`
+        : "";
     prompt += `
 ALTERNATIVE OPTION REQUIREMENT:
-The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).
-Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, routing, and vibe while still fitting the trip details, pace (${pace}), and budget (${budget}).
+The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).${avoidList}
+Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, routing, and vibe while still fitting the trip details, mode (${mode}), pace (${pace}), and budget (${budget}).
 `;
   }
 
@@ -715,19 +764,43 @@ export const generateItineraryStream = onRequest(
 
     const emittedDays: DaySchedule[] = [];
 
+    const emitDay = async (rawDay: DaySchedule) => {
+      const dayDest = resolveDestinationForDay(formData, rawDay.date, rawDay.day);
+      const enrichedDay = await enrichDaySchedule(db, rawDay, dayDest, placesApiKey);
+      emittedDays.push(enrichedDay);
+      sendEvent({ type: "day", day: enrichedDay });
+    };
+
     const emitParsedEvent = async (parsed: Record<string, unknown>) => {
-      if (parsed.type === "day" && parsed.day && typeof parsed.day === "object") {
-        const enrichedDay = await enrichDaySchedule(
-          db,
-          parsed.day as DaySchedule,
-          formData.destination.trim(),
-          placesApiKey
-        );
-        emittedDays.push(enrichedDay);
-        sendEvent({ type: "day", day: enrichedDay });
-      } else {
-        sendEvent(parsed);
+      if (parsed.type === "day") {
+        if (parsed.day && typeof parsed.day === "object") {
+          await emitDay(parsed.day as DaySchedule);
+          return;
+        }
+        if (
+          typeof parsed.date === "string" ||
+          Array.isArray(parsed.morning) ||
+          Array.isArray(parsed.afternoon)
+        ) {
+          const { type: _omit, ...rest } = parsed;
+          await emitDay(rest as unknown as DaySchedule);
+          return;
+        }
       }
+      if (parsed.type === "schedule") {
+        const list = Array.isArray(parsed.schedule)
+          ? parsed.schedule
+          : Array.isArray(parsed.days)
+            ? parsed.days
+            : [];
+        for (const item of list) {
+          if (item && typeof item === "object") {
+            await emitDay(item as DaySchedule);
+          }
+        }
+        return;
+      }
+      sendEvent(parsed);
     };
 
     try {
@@ -771,21 +844,14 @@ export const generateItineraryStream = onRequest(
       }
 
       // Completeness check: backfill any skipped or dropped day(s) before ending stream
+      // (runs even if 0 days were emitted from the NDJSON stream)
       const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
-      if (expectedDays.length > 0 && emittedDays.length > 0) {
+      if (expectedDays.length > 0) {
         const emittedDates = new Set(
           emittedDays.map((d) => (d.date || "").trim()).filter(Boolean)
         );
-        const emittedDayNums = new Set(
-          emittedDays
-            .map((d) => {
-              const m = (d.day || "").match(/(\d+)/);
-              return m ? Number(m[1]) : null;
-            })
-            .filter((n): n is number => n !== null)
-        );
         const missingDays = expectedDays.filter(
-          (exp) => !emittedDates.has(exp.date) && !emittedDayNums.has(exp.dayNumber)
+          (exp) => !emittedDates.has(exp.date)
         );
 
         if (missingDays.length > 0) {
@@ -799,14 +865,23 @@ export const generateItineraryStream = onRequest(
               .map((a) => a.title)
               .filter(Boolean)
               .slice(0, 45);
+            const missingDaysLines = missingDays
+              .map((d) => {
+                const legDest = resolveDestinationForDay(formData, d.date, d.dayLabel);
+                return `- ${d.dayLabel} (${d.date}) — Destination: ${legDest}`;
+              })
+              .join("\n");
             const backfillPrompt = `
-Generate ONLY the following missing day(s) for a ${formData.pace || "Balanced"} / ${formData.budget || "Mid-Range"} trip to ${formData.destination.trim()} (${formData.travelers?.count ?? 1} traveler(s), ages ${formData.travelers?.ages ?? "25"}):
-${missingDays.map((d) => `- ${d.dayLabel} (${d.date})`).join("\n")}
+Generate ONLY the following missing day(s) for a ${formData.mode || "A Good Mix"} / ${formData.pace || "Balanced"} / ${formData.budget || "Mid-Range"} trip to ${formData.destination.trim()} (${formData.travelers?.count ?? 1} traveler(s), ages ${formData.travelers?.ages ?? "25"}):
+${missingDaysLines}
+
+Traveler Preferences: ${formData.preferences || "None specified"}
 
 Requirements:
 1. Return one complete day object per missing day listed above, with exact "day" and "date" values.
-2. Fill morning, afternoon, and evening with real, specific, searchable places, realistic "estimatedDuration" (e.g. "1.5 hours", "2–3 hours"), and accurate lat/lng coordinates.
-3. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
+2. Fill morning, afternoon, and evening with ONE specific, real, searchable venue per activity (no compound "X & Y" titles), realistic "estimatedDuration" (e.g. "1.5 hours", "2–3 hours"), and accurate lat/lng coordinates.
+3. Cluster each day's stops within the same or adjacent neighborhoods and respect the traveler's pace (${getPaceGuidance(formData.pace || "Balanced")}), budget (${getBudgetGuidance(formData.budget || "Mid-Range")}), and preferences.
+4. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
 `;
             const backfillRes = await ai.models.generateContent({
               model: "gemini-3.6-flash",
@@ -822,14 +897,7 @@ Requirements:
             };
             if (Array.isArray(parsedBackfill.days)) {
               for (const dayObj of parsedBackfill.days) {
-                const enrichedDay = await enrichDaySchedule(
-                  db,
-                  dayObj,
-                  formData.destination.trim(),
-                  placesApiKey
-                );
-                emittedDays.push(enrichedDay);
-                sendEvent({ type: "day", day: enrichedDay });
+                await emitDay(dayObj);
               }
             }
           } catch (backfillErr) {
@@ -943,7 +1011,7 @@ export const generateItinerary = onCall(
                 enrichDaySchedule(
                   db,
                   day,
-                  formData.destination.trim(),
+                  resolveDestinationForDay(formData, day.date, day.day),
                   placesApiKey
                 )
               )
@@ -1345,4 +1413,133 @@ RULES:
     }
   }
 );
+
+/**
+ * Read-only live growth metrics endpoint for internal agents (growth-lead / chief-of-staff).
+ * Protected by X-TripGen-Agent-Key matching process.env.TRIPGEN_AGENT_KEY.
+ */
+export const getGrowthMetrics = onRequest(
+  {
+    cors: true,
+    timeoutSeconds: 30,
+    memory: "256MiB",
+  },
+  async (req, res) => {
+    if (req.method !== "GET" && req.method !== "POST") {
+      res.status(405).json({ error: "Method not allowed" });
+      return;
+    }
+
+    if (!isAgentBypassRequest(req.headers["x-tripgen-agent-key"])) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const rawDays = Number(req.query.days ?? 7);
+    const windowDays = Number.isFinite(rawDays)
+      ? Math.max(1, Math.min(30, Math.round(rawDays)))
+      : 7;
+
+    const nowMs = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const since24h = nowMs - dayMs;
+    const sinceWindow = nowMs - windowDays * dayMs;
+
+    try {
+      const [usersCountSnap, sharedTotalSnap, recentSharedSnap, rateLimitsSnap] =
+        await Promise.all([
+          db.collection("users").count().get(),
+          db.collection("shared_trips").count().get(),
+          db
+            .collection("shared_trips")
+            .where("createdAt", ">=", sinceWindow)
+            .orderBy("createdAt", "desc")
+            .limit(200)
+            .get(),
+          db.collection("rate_limits").limit(500).get(),
+        ]);
+
+      let shared24h = 0;
+      const recentSharedTrips: Array<{
+        id: string;
+        destination: string;
+        createdAt: number;
+        url: string;
+      }> = [];
+
+      recentSharedSnap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const createdAt = typeof data.createdAt === "number" ? data.createdAt : 0;
+        if (createdAt >= since24h) shared24h++;
+        if (recentSharedTrips.length < 10) {
+          recentSharedTrips.push({
+            id: docSnap.id,
+            destination: String(data.formData?.destination || "Unknown"),
+            createdAt,
+            url: `https://tripgen.ai/trip/${docSnap.id}`,
+          });
+        }
+      });
+
+      const todayKey = new Date(nowMs).toISOString().slice(0, 10);
+      const validDayKeys = new Set<string>();
+      for (let i = 0; i < windowDays; i++) {
+        validDayKeys.add(new Date(nowMs - i * dayMs).toISOString().slice(0, 10));
+      }
+
+      let gen24h = 0;
+      let guestGen24h = 0;
+      let userGen24h = 0;
+      let genWindow = 0;
+      let guestGenWindow = 0;
+      let userGenWindow = 0;
+
+      rateLimitsSnap.forEach((docSnap) => {
+        const id = docSnap.id;
+        // Skip swap_ and import_ rate-limit docs; count itinerary generations only
+        if (id.startsWith("swap_") || id.startsWith("import_")) return;
+        const dateKey = id.slice(-10);
+        if (!validDayKeys.has(dateKey)) return;
+
+        const count = Number(docSnap.data().count || 0);
+        const isUser = id.startsWith("user_");
+        genWindow += count;
+        if (isUser) userGenWindow += count;
+        else guestGenWindow += count;
+
+        if (dateKey === todayKey) {
+          gen24h += count;
+          if (isUser) userGen24h += count;
+          else guestGen24h += count;
+        }
+      });
+
+      res.status(200).json({
+        generatedAt: new Date(nowMs).toISOString(),
+        windowDays,
+        totals: {
+          users: usersCountSnap.data().count,
+          sharedTrips: sharedTotalSnap.data().count,
+        },
+        last24h: {
+          sharedTrips: shared24h,
+          generations: gen24h,
+          guestGenerations: guestGen24h,
+          userGenerations: userGen24h,
+        },
+        lastNDays: {
+          sharedTrips: recentSharedSnap.size,
+          generations: genWindow,
+          guestGenerations: guestGenWindow,
+          userGenerations: userGenWindow,
+        },
+        recentSharedTrips,
+      });
+    } catch (err: unknown) {
+      console.error("getGrowthMetrics error:", err);
+      res.status(500).json({ error: "Failed to load growth metrics." });
+    }
+  }
+);
+
 

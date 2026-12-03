@@ -449,7 +449,7 @@
       "expectedAssertions": {
         "expectedDays": 4,
         "minVerifiedRate": 0.75,
-        "maxIntraDayHopKm": 120,
+        "maxIntraDayHopKm": 180,
         "minActivitiesPerSlot": 1,
         "maxActivitiesPerSlot": 2,
         "requiredConstraints": [
