@@ -181,7 +181,11 @@ export const generateItineraryStream = async (
     refinementInstructions?: string;
     previousItinerary?: GeneratedResponse;
     optionNumber?: 1 | 2;
-    existingOptionContext?: { tripTitle: string; summary: string };
+    existingOptionContext?: {
+      tripTitle: string;
+      summary: string;
+      activityTitles?: string[];
+    };
   },
   onUpdate: (partialOption: TripOption) => void
 ): Promise<TripOption> => {
@@ -308,6 +312,17 @@ export const generateItineraryStream = async (
     }
   };
 
+  const processSseFrame = (rawEvent: string) => {
+    const dataLine = rawEvent
+      .split("\n")
+      .find((l) => l.startsWith("data: "));
+    if (!dataLine) return;
+    const jsonStr = dataLine.slice(6).trim();
+    if (!jsonStr) return;
+    const parsed = JSON.parse(jsonStr);
+    applyEvent(parsed);
+  };
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -317,15 +332,13 @@ export const generateItineraryStream = async (
     sseBuffer = events.pop() ?? "";
 
     for (const rawEvent of events) {
-      const dataLine = rawEvent
-        .split("\n")
-        .find((l) => l.startsWith("data: "));
-      if (!dataLine) continue;
-      const jsonStr = dataLine.slice(6).trim();
-      if (!jsonStr) continue;
-      const parsed = JSON.parse(jsonStr);
-      applyEvent(parsed);
+      processSseFrame(rawEvent);
     }
+  }
+
+  sseBuffer += decoder.decode();
+  if (sseBuffer.trim()) {
+    processSseFrame(sseBuffer);
   }
 
   if (!receivedOverview && currentOption.schedule.length === 0) {

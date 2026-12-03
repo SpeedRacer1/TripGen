@@ -398,6 +398,10 @@ const App: React.FC = () => {
           existingOptionContext: {
             tripTitle: option1.tripTitle,
             summary: option1.summary,
+            activityTitles: (option1.schedule || [])
+              .flatMap((d) => [...(d.morning || []), ...(d.afternoon || []), ...(d.evening || [])])
+              .map((a) => a.title)
+              .filter(Boolean),
           },
         },
         (partialOption2) => {
