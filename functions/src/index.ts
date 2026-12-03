@@ -82,6 +82,7 @@ interface GenerateItineraryRequest {
   existingOptionContext?: {
     tripTitle: string;
     summary: string;
+    activityTitles?: string[];
   };
 }
 
@@ -170,7 +171,7 @@ async function enforceRateLimit(
         throw new HttpsError(
           "resource-exhausted",
           action === "swap"
-            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your voyage!"
+            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your itinerary!"
             : action === "import"
               ? "You've reached the guest booking import limit for today. Sign in for free to keep importing trips!"
               : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
@@ -247,17 +248,57 @@ function buildExpectedDays(startDate?: string, endDate?: string): ExpectedDay[] 
   return days;
 }
 
+function resolveDestinationForDay(
+  formData: TripFormData,
+  dayDate?: string,
+  dayLabel?: string
+): string {
+  const fallback = (formData.destination || "").trim();
+  const validLegs = Array.isArray(formData.legs)
+    ? formData.legs.filter(
+        (l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0
+      )
+    : [];
+  if (validLegs.length <= 1) return fallback;
+
+  const iso = (dayDate || "").trim();
+  if (iso) {
+    for (const leg of validLegs) {
+      if (leg.startDate && leg.endDate && iso >= leg.startDate && iso <= leg.endDate) {
+        return leg.destination.trim();
+      }
+    }
+  }
+
+  const m = (dayLabel || "").match(/(\d+)/);
+  if (m) {
+    const dayNum = Number(m[1]);
+    let acc = 0;
+    for (const leg of validLegs) {
+      acc += leg.days;
+      if (dayNum <= acc) return leg.destination.trim();
+    }
+  }
+
+  return fallback;
+}
+
 function buildSingleOptionPrompt(
   formData: TripFormData,
   optionNumber: 1 | 2,
   refinementInstructions?: string,
   previousItinerary?: unknown,
-  existingOptionContext?: { tripTitle: string; summary: string },
+  existingOptionContext?: {
+    tripTitle: string;
+    summary: string;
+    activityTitles?: string[];
+  },
   ndjsonMode = false
 ): string {
   const destination = formData.destination.trim();
   const pace = formData.pace || "Balanced";
   const budget = formData.budget || "Mid-Range";
+  const mode = formData.mode || "A Good Mix";
   const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
   const validLegs = Array.isArray(formData.legs)
     ? formData.legs.filter((l) => l && typeof l.destination === "string" && l.destination.trim() && l.days > 0)
@@ -282,31 +323,40 @@ function buildSingleOptionPrompt(
       : "";
 
   let prompt = `
-Create 1 thorough, adventure-themed travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
+Create 1 thorough, refined, Modern Editorial travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
+Use warm, magazine-grade travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, and avoid nautical clichés ("voyage", "chart your course", "captain", "logbook").
 
 Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and note inter-city transport in mainTransport)
 - Dates: ${formData.startDate} to ${formData.endDate}${expectedDaysLine}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
+- Travel Style / Mode: ${mode}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
 - Specific Likes/Dislikes: ${formData.preferences || "None specified"}
 ${legsSection}
 
 CRITICAL REQUIREMENTS:
-1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Pace and Budget Tier strictly.
-2. Use REAL, specific, searchable landmark, attraction, park, museum, or restaurant names in "title" and the neighborhood + city in "location".
-3. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
-4. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
-5. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
-6. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
+1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
+2. ONE SPECIFIC VENUE PER ACTIVITY: Use a single, real, searchable landmark, museum, park, neighborhood, or restaurant name in "title" (e.g., "Blue Lagoon" or "Clube de Fado") and the neighborhood + city in "location". NEVER combine two different venues or transit + attraction into a single activity title (no "X & Y" compound titles).
+3. TIGHT NEIGHBORHOOD CLUSTERING: Cluster each day's Morning, Afternoon, and Evening stops within the same or adjacent neighborhoods so consecutive stops are a short walk or quick transit ride apart. Avoid cross-city zig-zagging or unnecessary distant day trips unless explicitly requested.
+4. ZERO DUPLICATES: Never repeat the same venue, landmark, or restaurant across different days.
+5. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
+6. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
+7. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
+8. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
 `;
 
   if (optionNumber === 2 && existingOptionContext) {
+    const avoidList =
+      Array.isArray(existingOptionContext.activityTitles) &&
+      existingOptionContext.activityTitles.length > 0
+        ? `\nDO NOT REPEAT these Option 1 places: ${existingOptionContext.activityTitles.slice(0, 40).join("; ")}.`
+        : "";
     prompt += `
 ALTERNATIVE OPTION REQUIREMENT:
-The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).
-Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, routing, and vibe while still fitting the trip details, pace (${pace}), and budget (${budget}).
+The user already has Option 1 titled "${existingOptionContext.tripTitle}" (${existingOptionContext.summary}).${avoidList}
+Make Option 2 a DISTINCTLY DIFFERENT itinerary with different neighborhoods, activities, routing, and vibe while still fitting the trip details, mode (${mode}), pace (${pace}), and budget (${budget}).
 `;
   }
 
@@ -701,19 +751,43 @@ export const generateItineraryStream = onRequest(
 
     const emittedDays: DaySchedule[] = [];
 
+    const emitDay = async (rawDay: DaySchedule) => {
+      const dayDest = resolveDestinationForDay(formData, rawDay.date, rawDay.day);
+      const enrichedDay = await enrichDaySchedule(db, rawDay, dayDest, placesApiKey);
+      emittedDays.push(enrichedDay);
+      sendEvent({ type: "day", day: enrichedDay });
+    };
+
     const emitParsedEvent = async (parsed: Record<string, unknown>) => {
-      if (parsed.type === "day" && parsed.day && typeof parsed.day === "object") {
-        const enrichedDay = await enrichDaySchedule(
-          db,
-          parsed.day as DaySchedule,
-          formData.destination.trim(),
-          placesApiKey
-        );
-        emittedDays.push(enrichedDay);
-        sendEvent({ type: "day", day: enrichedDay });
-      } else {
-        sendEvent(parsed);
+      if (parsed.type === "day") {
+        if (parsed.day && typeof parsed.day === "object") {
+          await emitDay(parsed.day as DaySchedule);
+          return;
+        }
+        if (
+          typeof parsed.date === "string" ||
+          Array.isArray(parsed.morning) ||
+          Array.isArray(parsed.afternoon)
+        ) {
+          const { type: _omit, ...rest } = parsed;
+          await emitDay(rest as unknown as DaySchedule);
+          return;
+        }
       }
+      if (parsed.type === "schedule") {
+        const list = Array.isArray(parsed.schedule)
+          ? parsed.schedule
+          : Array.isArray(parsed.days)
+            ? parsed.days
+            : [];
+        for (const item of list) {
+          if (item && typeof item === "object") {
+            await emitDay(item as DaySchedule);
+          }
+        }
+        return;
+      }
+      sendEvent(parsed);
     };
 
     try {
@@ -757,21 +831,14 @@ export const generateItineraryStream = onRequest(
       }
 
       // Completeness check: backfill any skipped or dropped day(s) before ending stream
+      // (runs even if 0 days were emitted from the NDJSON stream)
       const expectedDays = buildExpectedDays(formData.startDate, formData.endDate);
-      if (expectedDays.length > 0 && emittedDays.length > 0) {
+      if (expectedDays.length > 0) {
         const emittedDates = new Set(
           emittedDays.map((d) => (d.date || "").trim()).filter(Boolean)
         );
-        const emittedDayNums = new Set(
-          emittedDays
-            .map((d) => {
-              const m = (d.day || "").match(/(\d+)/);
-              return m ? Number(m[1]) : null;
-            })
-            .filter((n): n is number => n !== null)
-        );
         const missingDays = expectedDays.filter(
-          (exp) => !emittedDates.has(exp.date) && !emittedDayNums.has(exp.dayNumber)
+          (exp) => !emittedDates.has(exp.date)
         );
 
         if (missingDays.length > 0) {
@@ -785,14 +852,23 @@ export const generateItineraryStream = onRequest(
               .map((a) => a.title)
               .filter(Boolean)
               .slice(0, 45);
+            const missingDaysLines = missingDays
+              .map((d) => {
+                const legDest = resolveDestinationForDay(formData, d.date, d.dayLabel);
+                return `- ${d.dayLabel} (${d.date}) — Destination: ${legDest}`;
+              })
+              .join("\n");
             const backfillPrompt = `
-Generate ONLY the following missing day(s) for a ${formData.pace || "Balanced"} / ${formData.budget || "Mid-Range"} trip to ${formData.destination.trim()} (${formData.travelers?.count ?? 1} traveler(s), ages ${formData.travelers?.ages ?? "25"}):
-${missingDays.map((d) => `- ${d.dayLabel} (${d.date})`).join("\n")}
+Generate ONLY the following missing day(s) for a ${formData.mode || "A Good Mix"} / ${formData.pace || "Balanced"} / ${formData.budget || "Mid-Range"} trip to ${formData.destination.trim()} (${formData.travelers?.count ?? 1} traveler(s), ages ${formData.travelers?.ages ?? "25"}):
+${missingDaysLines}
+
+Traveler Preferences: ${formData.preferences || "None specified"}
 
 Requirements:
 1. Return one complete day object per missing day listed above, with exact "day" and "date" values.
-2. Fill morning, afternoon, and evening with real, specific, searchable places + accurate lat/lng coordinates.
-3. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
+2. Fill morning, afternoon, and evening with ONE specific, real, searchable venue per activity (no compound "X & Y" titles) + accurate lat/lng coordinates.
+3. Cluster each day's stops within the same or adjacent neighborhoods and respect the traveler's pace (${getPaceGuidance(formData.pace || "Balanced")}), budget (${getBudgetGuidance(formData.budget || "Mid-Range")}), and preferences.
+4. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
 `;
             const backfillRes = await ai.models.generateContent({
               model: "gemini-3.6-flash",
@@ -808,14 +884,7 @@ Requirements:
             };
             if (Array.isArray(parsedBackfill.days)) {
               for (const dayObj of parsedBackfill.days) {
-                const enrichedDay = await enrichDaySchedule(
-                  db,
-                  dayObj,
-                  formData.destination.trim(),
-                  placesApiKey
-                );
-                emittedDays.push(enrichedDay);
-                sendEvent({ type: "day", day: enrichedDay });
+                await emitDay(dayObj);
               }
             }
           } catch (backfillErr) {
@@ -929,7 +998,7 @@ export const generateItinerary = onCall(
                 enrichDaySchedule(
                   db,
                   day,
-                  formData.destination.trim(),
+                  resolveDestinationForDay(formData, day.date, day.day),
                   placesApiKey
                 )
               )

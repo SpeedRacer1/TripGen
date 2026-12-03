@@ -116,8 +116,26 @@ function isValidCoordinates(
   return true;
 }
 
+const MAX_VERIFIED_DISTANCE_KM = 35;
+
+function haversineKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
 function buildCacheKey(title: string, location: string, destination: string): string {
-  const normalized = [title, location, destination]
+  const normalized = ["v2", title, location, destination]
     .map((s) => (typeof s === "string" ? s.toLowerCase().trim() : ""))
     .filter(Boolean)
     .join(" | ")
@@ -292,17 +310,18 @@ export async function enrichActivity(
   const textQuery = buildSearchQuery(activity.title, activity.location, destination);
   const requestBody: Record<string, unknown> = {
     textQuery,
-    maxResultCount: 1,
+    maxResultCount: 3,
   };
 
-  if (isValidCoordinates(activity.coordinates)) {
+  const hasValidModelCoords = isValidCoordinates(activity.coordinates);
+  if (hasValidModelCoords && activity.coordinates) {
     requestBody.locationBias = {
       circle: {
         center: {
           latitude: activity.coordinates.lat,
           longitude: activity.coordinates.lng,
         },
-        radius: 50000.0,
+        radius: 35000.0,
       },
     };
   }
@@ -330,9 +349,22 @@ export async function enrichActivity(
     }
 
     const json = (await res.json()) as PlacesSearchResponse;
-    const place = json.places?.[0];
+    const candidates = Array.isArray(json.places) ? json.places : [];
+    const place = candidates.find((cand) => {
+      if (!hasValidModelCoords || !activity.coordinates) return true;
+      const lat = cand.location?.latitude;
+      const lng = cand.location?.longitude;
+      if (typeof lat !== "number" || typeof lng !== "number") return false;
+      const distKm = haversineKm(activity.coordinates, { lat, lng });
+      return distKm <= MAX_VERIFIED_DISTANCE_KM;
+    });
 
     if (!place) {
+      if (candidates.length > 0) {
+        console.warn(
+          `Rejected ${candidates.length} Places match(es) > ${MAX_VERIFIED_DISTANCE_KM}km away for "${textQuery}"`
+        );
+      }
       const negativeEntry: PlaceCacheEntry = {
         query: textQuery,
         found: false,
