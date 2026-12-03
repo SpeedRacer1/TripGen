@@ -902,6 +902,227 @@ function checkExpectedPinnedSurvival(testCase, itinerary) {
   };
 }
 
+function checkAnchorAndRequestCoverage(testCase, itinerary) {
+  const mustCover = testCase.expectedAssertions?.mustCoverAnchors || [];
+  const requiredNotes = testCase.expectedAssertions?.requiredNoteMatches || [];
+  if (!mustCover.length && !requiredNotes.length) return null;
+
+  const haystack = JSON.stringify({
+    tripTitle: itinerary?.tripTitle,
+    summary: itinerary?.summary,
+    schedule: itinerary?.schedule,
+  }).toLowerCase();
+
+  const matchGroup = (group) => {
+    const terms = Array.isArray(group) ? group : [group];
+    return terms.some((t) => haystack.includes(String(t).toLowerCase()));
+  };
+
+  const fails = [];
+  const warns = [];
+
+  let anchorHits = 0;
+  const missedAnchors = [];
+  for (const group of mustCover) {
+    if (matchGroup(group)) {
+      anchorHits++;
+    } else {
+      missedAnchors.push(Array.isArray(group) ? group[0] : String(group));
+    }
+  }
+
+  const minRequired = testCase.expectedAssertions?.minAnchorMatches ?? mustCover.length;
+  if (mustCover.length > 0 && anchorHits < minRequired) {
+    fails.push(
+      `Must-see anchor coverage ${anchorHits}/${mustCover.length} < required ${minRequired} (missing: ${missedAnchors.join(", ")})`
+    );
+  } else if (missedAnchors.length > 0) {
+    warns.push(`Optional anchor(s) omitted: ${missedAnchors.join(", ")}`);
+  }
+
+  let noteHits = 0;
+  const missedNotes = [];
+  for (const group of requiredNotes) {
+    if (matchGroup(group)) {
+      noteHits++;
+    } else {
+      missedNotes.push(Array.isArray(group) ? group[0] : String(group));
+    }
+  }
+  if (missedNotes.length > 0) {
+    fails.push(`Missing explicit Travel Notes request(s): ${missedNotes.join(", ")}`);
+  }
+
+  return {
+    status: fails.length > 0 ? "fail" : warns.length > 0 ? "warn" : "pass",
+    metrics: {
+      anchor_hits: anchorHits,
+      anchor_total: mustCover.length,
+      note_hits: noteHits,
+      note_total: requiredNotes.length,
+    },
+    fails,
+    warns,
+  };
+}
+
+function checkDurationCoverage(itinerary) {
+  const all = getAllActivities(itinerary);
+  if (!all.length) {
+    return { status: "fail", metrics: { duration_rate: 0 }, fails: ["Zero activities"], warns: [] };
+  }
+  const withDuration = all.filter(
+    (x) => typeof x.activity?.estimatedDuration === "string" && x.activity.estimatedDuration.trim().length >= 3
+  ).length;
+  const rate = withDuration / all.length;
+  const pct = Number((rate * 100).toFixed(1));
+  const status = rate >= 0.9 ? "pass" : rate >= 0.5 ? "warn" : "warn";
+  return {
+    status,
+    metrics: {
+      total_activities: all.length,
+      with_duration: withDuration,
+      duration_rate: pct,
+    },
+    fails: [],
+    warns: rate < 0.9 ? [`Only ${withDuration}/${all.length} (${pct}%) activities include estimatedDuration`] : [],
+  };
+}
+
+function checkStationToStationTransit(testCase, itinerary) {
+  const legs = testCase.formData?.legs || [];
+  if (legs.length < 2 && !testCase.expectedAssertions?.requireStationToStationTransit) return null;
+
+  const schedule = itinerary?.schedule || [];
+  const transitionDays = [];
+  let cursor = 0;
+  for (let i = 0; i < legs.length; i++) {
+    if (i > 0 && schedule[cursor]) {
+      transitionDays.push({
+        dayLabel: schedule[cursor].day || `Day ${cursor + 1}`,
+        from: legs[i - 1].destination,
+        to: legs[i].destination,
+        mainTransport: String(schedule[cursor].mainTransport || "").trim(),
+      });
+    }
+    cursor += Number(legs[i].days || 0);
+  }
+
+  const fails = [];
+  const warns = [];
+  const stationHintRe = /(station|airport|terminal|shinkansen|eurostar|tgv|frecciarossa|ferry|port|flight|line|express|rail)/i;
+  const durationHintRe = /(\d+\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes))/i;
+
+  for (const td of transitionDays) {
+    if (!td.mainTransport || td.mainTransport.length < 15) {
+      fails.push(
+        `${td.dayLabel} (${td.from} -> ${td.to}) missing detailed station-to-station mainTransport`
+      );
+    } else {
+      const hasStationOrLine = stationHintRe.test(td.mainTransport);
+      const hasDuration = durationHintRe.test(td.mainTransport);
+      if (!hasStationOrLine) {
+        fails.push(
+          `${td.dayLabel} mainTransport "${td.mainTransport}" lacks station/airport/line details`
+        );
+      } else if (!hasDuration) {
+        warns.push(
+          `${td.dayLabel} mainTransport "${td.mainTransport}" lacks approximate travel duration`
+        );
+      }
+    }
+  }
+
+  return {
+    status: fails.length > 0 ? "fail" : warns.length > 0 ? "warn" : "pass",
+    metrics: { transition_days_checked: transitionDays.length },
+    fails,
+    warns,
+  };
+}
+
+async function runLlmJudge(testCase, itinerary) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return {
+      status: "skipped",
+      reason: "GEMINI_API_KEY not set",
+    };
+  }
+  const model = process.env.GEMINI_JUDGE_MODEL?.trim() || "gemini-2.5-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const judgePrompt = `You are an expert travel editor and QA judge grading an AI-generated travel itinerary on a strict 1-5 scale (1=Fail, 3=Acceptable, 5=Excellent).
+
+USER REQUEST (TripFormData):
+${JSON.stringify(testCase.formData, null, 2)}
+
+EXPECTED CONSTRAINTS / ASSERTIONS:
+${JSON.stringify(testCase.expectedAssertions || {}, null, 2)}
+
+GENERATED ITINERARY:
+${JSON.stringify(itinerary, null, 2)}
+
+Grade each of the 5 dimensions strictly from 1 to 5 (integers or 0.5 increments):
+1. mustSeeAndRequestCoverage (25%): For Option 1 (unless offbeat requested), covers the destination's iconic flagship landmarks proportional to trip length AND fulfills every explicit request in preferences/Travel Notes (e.g., Pokémon, sumo, university tour, Broadway).
+2. timeBudgetAndPaceRealism (25%): Even on Packed pace, every day is physically doable accounting for queues, ferries, museums, showtimes, and transit. Never stacks impossible heavy anchors (e.g., Statue of Liberty + 9/11 + major museum + Broadway) in one day. Per-stop estimatedDuration is realistic.
+3. transitAndGeoLogistics (20%): Tight neighborhood clustering per day, no cross-city zig-zagging, and on every inter-city transition day, mainTransport specifies exact departure station/airport -> arrival station/airport, line/carrier, and travel time.
+4. culturalAndLocalRealism (15%): Accurate local dining hours (e.g., no 5:30-7:00 PM sit-down dinners in Spain), realistic toddler/family/accessibility stops, Day-1 jet-lag buffer for family/long-haul trips, and seasonal accuracy.
+5. specificityAndEditorialAppeal (15%): Real named venues (no generic filler), warm Modern Editorial voice (zero legacy nautical terms), and "Would I actually take this trip?" delight.
+
+Return ONLY valid JSON matching this schema:
+{
+  "mustSeeAndRequestCoverage": { "score": 1-5, "note": "1 sentence" },
+  "timeBudgetAndPaceRealism": { "score": 1-5, "note": "1 sentence" },
+  "transitAndGeoLogistics": { "score": 1-5, "note": "1 sentence" },
+  "culturalAndLocalRealism": { "score": 1-5, "note": "1 sentence" },
+  "specificityAndEditorialAppeal": { "score": 1-5, "note": "1 sentence" },
+  "topIssue": "single most important flaw or 'None'"
+}`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: judgePrompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const txt = await res.text();
+    return { status: "error", reason: `Judge HTTP ${res.status}: ${txt.slice(0, 160)}` };
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+  const parsed = JSON.parse(text);
+
+  const s1 = Number(parsed?.mustSeeAndRequestCoverage?.score || 0);
+  const s2 = Number(parsed?.timeBudgetAndPaceRealism?.score || 0);
+  const s3 = Number(parsed?.transitAndGeoLogistics?.score || 0);
+  const s4 = Number(parsed?.culturalAndLocalRealism?.score || 0);
+  const s5 = Number(parsed?.specificityAndEditorialAppeal?.score || 0);
+  const overallScore = Number((0.25 * s1 + 0.25 * s2 + 0.2 * s3 + 0.15 * s4 + 0.15 * s5).toFixed(2));
+
+  return {
+    status: overallScore >= 4.2 ? "pass" : overallScore >= 3.9 ? "warn" : "fail",
+    model,
+    overallScore,
+    dimensions: {
+      mustSeeAndRequestCoverage: parsed.mustSeeAndRequestCoverage,
+      timeBudgetAndPaceRealism: parsed.timeBudgetAndPaceRealism,
+      transitAndGeoLogistics: parsed.transitAndGeoLogistics,
+      culturalAndLocalRealism: parsed.culturalAndLocalRealism,
+      specificityAndEditorialAppeal: parsed.specificityAndEditorialAppeal,
+    },
+    topIssue: parsed.topIssue || "None",
+  };
+}
+
 function scoreCase(testCase, record) {
   const checks = {
     schema: checkSchemaAndCompleteness(testCase, record.itinerary, record.telemetry),
@@ -910,8 +1131,15 @@ function scoreCase(testCase, record) {
     geo: checkGeoCoherence(testCase, record.itinerary),
     pace: checkPaceCompliance(testCase, record.itinerary),
     multiCity: checkMultiCityLegs(testCase, record.itinerary),
+    duration: checkDurationCoverage(record.itinerary),
     forbidden: checkForbiddenPatterns(testCase, record.itinerary),
   };
+  const anchorCheck = checkAnchorAndRequestCoverage(testCase, record.itinerary);
+  if (anchorCheck) checks.anchors = anchorCheck;
+
+  const transitCheck = checkStationToStationTransit(testCase, record.itinerary);
+  if (transitCheck) checks.stationTransit = transitCheck;
+
   const opt2Check = checkOption2AnchorOverlap(testCase, record.itinerary);
   if (opt2Check) checks.option2Overlap = opt2Check;
 
@@ -932,6 +1160,7 @@ function scoreCase(testCase, record) {
     overall,
     telemetry: record.telemetry,
     checks,
+    judge: record.judge || null,
   };
 }
 
@@ -1002,6 +1231,19 @@ function renderScorecardMarkdown(runMeta, results) {
       ).toFixed(1)
     : "0.0";
 
+  const judgedResults = results.filter((r) => typeof r.judge?.overallScore === "number");
+  const avgJudge = judgedResults.length
+    ? (
+        judgedResults.reduce((s, r) => s + r.judge.overallScore, 0) / judgedResults.length
+      ).toFixed(2)
+    : null;
+  const avgDuration = results.length
+    ? (
+        results.reduce((s, r) => s + (r.checks.duration?.metrics?.duration_rate || 0), 0) /
+        results.length
+      ).toFixed(1)
+    : "0.0";
+
   lines.push(
     `## Aggregate Summary`,
     ``,
@@ -1009,17 +1251,23 @@ function renderScorecardMarkdown(runMeta, results) {
     `| :--- | :---: | :---: |`,
     `| Overall Pass / Warn / Fail | **${passCount}** / ${warnCount} / **${failCount}** | >= 80% Pass |`,
     `| Avg Google Places Verified Rate | **${avgVerified}%** | >= 85% |`,
+    `| Avg Per-Stop Duration Coverage | **${avgDuration}%** | >= 90% |`,
     `| Zero-Duplicate Trips | **${zeroDupRate}%** | 100% |`,
     `| Geo-Coherence (No Hard Fails) | **${geoPassRate}%** | >= 95% |`,
+    ...(avgJudge !== null
+      ? [`| Avg LLM-as-a-Judge Score (${judgedResults.length} trips) | **${avgJudge} / 5.0** | >= 4.20 / 5.0 |`]
+      : []),
     ``,
     `## Per-Case Results`,
     ``,
-    `| Case ID | Category | Overall | Verified % | Dups | Max Hop (km) | Pace % | TTFB / Total | Notes |`,
-    `| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |`
+    `| Case ID | Category | Overall | Judge | Verified % | Dups | Max Hop (km) | Pace % | TTFB / Total | Notes |`,
+    `| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |`
   );
 
   for (const r of results) {
     const icon = r.overall === "pass" ? "PASS" : r.overall === "warn" ? "WARN" : "FAIL";
+    const judgeStr =
+      typeof r.judge?.overallScore === "number" ? `${r.judge.overallScore.toFixed(2)}` : "-";
     const dups =
       (r.checks.duplicates.metrics.place_id_duplicates || 0) +
       (r.checks.duplicates.metrics.title_duplicates || 0);
@@ -1027,9 +1275,11 @@ function renderScorecardMarkdown(runMeta, results) {
     const total = r.telemetry?.total_ms != null ? `${(r.telemetry.total_ms / 1000).toFixed(1)}s` : "-";
     const allFails = Object.values(r.checks).flatMap((c) => c.fails || []);
     const allWarns = Object.values(r.checks).flatMap((c) => c.warns || []);
-    const note = (allFails[0] || allWarns[0] || "OK").replace(/\|/g, "/").slice(0, 90);
+    const note = (allFails[0] || allWarns[0] || r.judge?.topIssue || "OK")
+      .replace(/\|/g, "/")
+      .slice(0, 90);
     lines.push(
-      `| \`${r.id}\` | ${r.category} | **${icon}** | ${r.checks.places.metrics.verified_rate}% | ${dups} | ${r.checks.geo.metrics.max_hop_km} | ${r.checks.pace.metrics.slot_compliance_rate}% | ${ttfb} / ${total} | ${note} |`
+      `| \`${r.id}\` | ${r.category} | **${icon}** | ${judgeStr} | ${r.checks.places.metrics.verified_rate}% | ${dups} | ${r.checks.geo.metrics.max_hop_km} | ${r.checks.pace.metrics.slot_compliance_rate}% | ${ttfb} / ${total} | ${note} |`
     );
   }
 
@@ -1039,6 +1289,11 @@ function renderScorecardMarkdown(runMeta, results) {
       ...(c.fails || []).map((f) => `- **[FAIL][${k}]** ${f}`),
       ...(c.warns || []).map((w) => `- **[WARN][${k}]** ${w}`),
     ]);
+    if (r.judge?.dimensions) {
+      issues.push(
+        `- **[JUDGE ${r.judge.overallScore.toFixed(2)}/5.0]** Top issue: ${r.judge.topIssue}`
+      );
+    }
     if (issues.length) {
       lines.push(`### \`${r.id}\` — ${r.name}`, ...issues, ``);
     }
@@ -1065,7 +1320,7 @@ async function main() {
     args.caseIds ? args.caseIds.has(c.id) : true
   );
 
-  // Offline re-scoring mode
+  // Offline re-scoring mode (supports --judge to score saved runs with LLM-as-a-Judge)
   if (args.scoreOnly) {
     const dir = args.scoreOnly;
     const results = [];
@@ -1073,6 +1328,11 @@ async function main() {
       const fp = path.join(dir, `${tc.id}.json`);
       if (!fs.existsSync(fp)) continue;
       const saved = JSON.parse(fs.readFileSync(fp, "utf8"));
+      if (args.judge && saved.itinerary?.schedule?.length) {
+        console.log(`  [JUDGE] ${tc.id}...`);
+        saved.judge = await runLlmJudge(tc, saved.itinerary);
+        fs.writeFileSync(fp, JSON.stringify(saved, null, 2));
+      }
       results.push(scoreCase(tc, saved));
     }
     const md = renderScorecardMarkdown(
@@ -1080,7 +1340,7 @@ async function main() {
         runId: path.basename(dir),
         timestamp: new Date().toISOString(),
         endpoint: args.endpoint,
-        authMode: "offline-score-only",
+        authMode: args.judge ? "offline-score-only+judge" : "offline-score-only",
         totalDatasetCases: allCases.length,
       },
       results
@@ -1106,7 +1366,7 @@ async function main() {
 
   const { headers, mode: authMode } = await resolveAuthHeaders();
   console.log(
-    `Starting TripGen live eval | run=${runId} | auth=${authMode} | cases=${selectedCases.length} | limit=${args.limit}`
+    `Starting TripGen live eval | run=${runId} | auth=${authMode} | cases=${selectedCases.length} | limit=${args.limit} | judge=${args.judge}`
   );
 
   let liveCalls = 0;
@@ -1118,6 +1378,10 @@ async function main() {
     if (args.resume && fs.existsSync(outFile)) {
       console.log(`  [SKIP/RESUME] ${tc.id} (already saved)`);
       const saved = JSON.parse(fs.readFileSync(outFile, "utf8"));
+      if (args.judge && !saved.judge?.overallScore && saved.itinerary?.schedule?.length) {
+        saved.judge = await runLlmJudge(tc, saved.itinerary);
+        fs.writeFileSync(outFile, JSON.stringify(saved, null, 2));
+      }
       results.push(scoreCase(tc, saved));
       continue;
     }
@@ -1153,11 +1417,19 @@ async function main() {
         telemetry: res.telemetry,
       };
 
+      if (args.judge && res.itinerary?.schedule?.length) {
+        record.judge = await runLlmJudge(tc, res.itinerary);
+      }
+
       fs.writeFileSync(outFile, JSON.stringify(record, null, 2));
       const scored = scoreCase(tc, record);
       results.push(scored);
+      const judgeLog =
+        typeof scored.judge?.overallScore === "number"
+          ? ` | judge=${scored.judge.overallScore.toFixed(2)}/5`
+          : "";
       console.log(
-        `    -> ${scored.overall.toUpperCase()} | verified=${scored.checks.places.metrics.verified_rate}% | maxHop=${scored.checks.geo.metrics.max_hop_km}km | total=${(res.telemetry.total_ms / 1000).toFixed(1)}s`
+        `    -> ${scored.overall.toUpperCase()}${judgeLog} | verified=${scored.checks.places.metrics.verified_rate}% | maxHop=${scored.checks.geo.metrics.max_hop_km}km | total=${(res.telemetry.total_ms / 1000).toFixed(1)}s`
       );
 
       if (args.delayMs > 0) {

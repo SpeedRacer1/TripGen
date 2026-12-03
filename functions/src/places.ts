@@ -5,6 +5,7 @@ export interface ActivityDetail {
   title: string;
   description: string;
   location: string;
+  estimatedDuration?: string;
   coordinates?: { lat: number; lng: number };
   link: string;
   photoUrl?: string;

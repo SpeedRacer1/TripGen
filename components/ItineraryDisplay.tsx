@@ -700,7 +700,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     const wb = XLSX.utils.book_new();
     data.options.forEach((opt, idx) => {
       const rows = [];
-      rows.push(['Date', 'Day', 'Time of Day', 'Activity', 'Location', 'Rating', 'Description', 'Maps Link']);
+      rows.push(['Date', 'Day', 'Time of Day', 'Activity', 'Suggested Time', 'Location', 'Rating', 'Description', 'Maps Link']);
       opt.schedule.forEach((day) => {
         const processSlot = (slotName: string, items: ActivityDetail[]) => {
           items.forEach((item) =>
@@ -709,6 +709,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               day.day,
               slotName,
               item.title,
+              item.estimatedDuration || '',
               item.location,
               typeof item.rating === 'number' ? item.rating.toFixed(1) : '',
               item.description,
@@ -1387,6 +1388,15 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-1">
+                                  {act.estimatedDuration && (
+                                    <span
+                                      className="font-mono text-[10px] text-ink-900 font-semibold bg-matcha-inset px-2 py-0.5 rounded-full border border-leaf-rule inline-flex items-center gap-1"
+                                      title="Suggested time to spend here"
+                                    >
+                                      <span aria-hidden="true">⏱</span>
+                                      <span>{act.estimatedDuration}</span>
+                                    </span>
+                                  )}
                                   {typeof act.userRatingCount === 'number' && act.userRatingCount > 0 && (
                                     <span className="font-mono text-[11px]">
                                       {formatRatingCount(act.userRatingCount)} reviews
@@ -1933,10 +1943,18 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-muted mt-0.5 mb-2 inline-flex items-center gap-1">
-                          <PinIcon className="w-3 h-3 text-matcha-deep shrink-0" />
-                          <span>{alt.location}</span>
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-0.5 mb-2">
+                          <span className="inline-flex items-center gap-1">
+                            <PinIcon className="w-3 h-3 text-matcha-deep shrink-0" />
+                            <span>{alt.location}</span>
+                          </span>
+                          {alt.estimatedDuration && (
+                            <span className="font-mono text-[10px] text-ink-900 font-semibold bg-matcha-inset px-2 py-0.5 rounded-full border border-leaf-rule inline-flex items-center gap-1">
+                              <span aria-hidden="true">⏱</span>
+                              <span>{alt.estimatedDuration}</span>
+                            </span>
+                          )}
+                        </div>
                         <p className="text-sm text-ink-700 leading-relaxed mb-3">{alt.description}</p>
                       </div>
                       <div className="flex items-center justify-between gap-3 pt-2 border-t border-leaf-rule/70">
