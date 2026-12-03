@@ -850,6 +850,13 @@ export const TripForm: React.FC<TripFormProps> = ({
                     );
                   })}
                 </div>
+                <p className="text-[11px] text-ink-muted pl-1 pt-0.5 leading-snug">
+                  {selectedPace === 'Relaxed'
+                    ? '3 stops/day · Unhurried highlights + café & rest buffer'
+                    : selectedPace === 'Packed'
+                    ? '4–5 stops/day · Full 9 AM–9 PM sightseeing, tightly clustered'
+                    : '3–4 stops/day · Must-see icons with natural breathing room'}
+                </p>
               </div>
 
               <div className="space-y-1">
