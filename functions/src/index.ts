@@ -203,12 +203,12 @@ async function enforceRateLimit(
 function getPaceGuidance(pace: string): string {
   switch (pace) {
     case "Relaxed":
-      return "Relaxed (1 unhurried highlight per time slot with extra café, scenic, or leisure breathing room; ~4-6 hours of scheduled sightseeing/day; max 1 heavy half-day anchor per day)";
+      return "Relaxed (3 stops/day — 1 unhurried highlight per time slot with extra café, scenic, or leisure breathing room; ~4–5 hours of scheduled activities/day; max 1 heavy half-day anchor per day)";
     case "Packed":
-      return "Packed (energetic full-day rhythm maximizing must-see landmarks, ~8-10 hours/day total; up to 2 activities per slot ONLY when their combined durations + transit realistically fit inside that 3-4 hour window. NEVER cram two heavy half-day anchors—such as Statue of Liberty/ferries, major museums like the Met/Louvre, Broadway shows, theme parks, or university tours—into the same slot, and NEVER exceed 2 heavy anchors in one day)";
+      return "Packed (4–5 stops/day — energetic 9 AM–9 PM rhythm maximizing must-see landmarks, ~7–8.5 hours of scheduled activity durations/day so transit and queues stay within 9–10.5 hours door-to-door. Put 2 stops in a slot ONLY when at least one is quick/adjacent like a 30–60 min walk, market, or meal. NEVER cram two heavy half-day anchors—such as Statue of Liberty/ferries, major museums like the Met/Louvre, Broadway shows, theme parks, or university tours—into the same slot, NEVER exceed 2 heavy anchors in one day, and NEVER schedule two major museums or two observation decks on the same day)";
     case "Balanced":
     default:
-      return "Balanced (1-2 well-paced activities per time slot with smooth transitions and natural downtime; ~6-8 hours of scheduled sightseeing/day; max 1 heavy half-day anchor per day)";
+      return "Balanced (3–4 stops/day — 1 anchor per time slot plus at most 1 light pairing/meal, covering flagship sights with smooth transitions and natural downtime; ~5.5–7 hours of scheduled activities/day; max 1 heavy half-day anchor per day)";
   }
 }
 
@@ -323,8 +323,8 @@ function buildSingleOptionPrompt(
       : "";
 
   let prompt = `
-Create 1 thorough, refined, Modern Editorial travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
-Use warm, magazine-grade travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, and avoid nautical clichés ("voyage", "chart your course", "captain", "logbook", "bridge").
+Create 1 thorough, refined travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
+Use warm, magazine-grade editorial travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, avoid nautical clichés ("voyage", "chart your course", "captain", "logbook", "bridge"), and NEVER include the literal phrase "Modern Editorial" in tripTitle or summary.
 
 Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and specify exact station-to-station or airport-to-airport inter-city transport with carrier/line and duration in mainTransport on transition days)
@@ -340,9 +340,10 @@ CRITICAL REQUIREMENTS:
 1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
 2. ONE SPECIFIC VENUE PER ACTIVITY: Use a single, real, searchable landmark, museum, park, neighborhood, or restaurant name in "title" (e.g., "Blue Lagoon" or "Clube de Fado") and the neighborhood + city in "location". NEVER combine two different venues or transit + attraction into a single activity title (no "X & Y" compound titles).
 3. MUST-SEE ANCHOR COVERAGE & TRAVEL NOTES FULFILLMENT: For Option 1 (unless Travel Notes explicitly request off-the-beaten-path only), anchor the itinerary on the destination's iconic flagship landmarks proportional to trip length (e.g., Shibuya Crossing, Senso-ji, and Meiji Shrine in Tokyo; Fushimi Inari and Kiyomizu-dera in Kyoto; Statue of Liberty, 9/11 Memorial, Central Park, and Broadway/Times Square in NYC). Explicitly fulfill EVERY concrete request in Travel Notes (such as specific museums, university tours, Broadway shows, Pokémon/anime spots, sumo, or dietary/accessibility needs).
-4. PER-STOP ESTIMATED DURATION & REALISTIC TIME BUDGETS: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace.
+4. PER-STOP ESTIMATED DURATION, REALISTIC TIME BUDGETS & CATEGORY VARIETY: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace. Never schedule two major art/history museums on the same day, and cap paid observation decks at 1–2 per trip (never 2 on the same day).
 5. STATION-TO-STATION INTER-CITY TRANSIT: Whenever the route changes cities (via legs or multi-city destination), "mainTransport" on the transition day MUST name the exact origin station/airport, destination station/airport, line/train/carrier, and travel duration (e.g., "Tokaido Shinkansen from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m" or "High-speed Frecciarossa train from Roma Termini to Firenze Santa Maria Novella, ~1h 35m").
-6. LOCAL CULTURAL, DINING & FAMILY REALISM:
+6. LOCAL CULTURAL, OPENING-HOURS & FAMILY REALISM:
+   - Respect real-world opening and closing hours: never schedule daytime-only parks, wildlife/monkey parks, temples that close at dusk, or morning markets in the Evening slot. Keep Day 1 arrival airport consistent between mainTransport and Day 1 activities (e.g., do not pair Narita Express with a Haneda Airport stop).
    - Respect local dining hours: do NOT schedule early 5:30–7:00 PM sit-down dinners or tapas in late-dining cultures (Spain, Italy, Argentina, Greece, etc., where kitchens open at 8:00 PM+). When traveling with toddlers/young children in late-dining countries, explicitly note local dinner hours and suggest bakeries, markets, cafés, or apartment/hotel meals for early dinners.
    - For toddlers/young kids, avoid tiny crowded tourist-ringed plazas or crowded exterior-only shopping boulevards as multi-hour stops; favor car-free/open spaces, parks, beaches, and interactive museums.
    - For family or long-haul trips, keep Day 1 arrival flexible (unscheduled neighborhood stroll, quiet terrace, nap/jet-lag buffer) instead of rigid back-to-back afternoon blocks.
