@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "description": "TripGen 15-case Golden Dataset for automated itinerary quality evaluation. All formData objects match production TripFormData in types.ts and functions/src/index.ts.",
+  "version": "1.1.0",
+  "description": "TripGen 18-case Golden Dataset for automated itinerary quality evaluation (includes Issue #47 Barcelona toddler case and Issue #48 Tokyo/Kyoto & NYC Packed anchor/transit/time-budget cases). All formData objects match production TripFormData in types.ts and functions/src/index.ts.",
   "cases": [
     {
       "id": "single-tokyo-balanced",
@@ -692,6 +692,155 @@
         ],
         "forbiddenPatterns": [
           "Times Square"
+        ]
+      }
+    },
+    {
+      "id": "barcelona-toddler-4d",
+      "name": "Barcelona 4-Day Family Trip with Toddler (Issue #47)",
+      "category": "family-cultural-realism",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Barcelona, Spain",
+        "startDate": "2027-05-14",
+        "endDate": "2027-05-17",
+        "travelers": {
+          "count": 3,
+          "ages": "34, 35, 2"
+        },
+        "mode": "Family Friendly",
+        "pace": "Relaxed",
+        "budget": "Mid-Range",
+        "preferences": "Traveling from the US with a 2-year-old toddler in a stroller. Need nap-friendly pacing, car-free open spaces, realistic early dinner options for a toddler in Spain, and step-free metro/transit tips."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 12,
+        "mustCoverAnchors": [
+          ["Sagrada Familia", "Sagrada Família"],
+          ["Park Guell", "Park Güell", "Parc de la Ciutadella", "Montjuic", "Montjuïc", "Poble Espanyol"],
+          ["Barceloneta", "Bogatell", "Beach"]
+        ],
+        "minAnchorMatches": 2,
+        "requiredConstraints": [
+          "Respects Spanish dining hours (no 5:30–7:00 PM sit-down tapas/dinners; suggests markets, bakeries, cafés, or apartment meals for toddler dinner)",
+          "Prefers car-free/open spaces (Ciutadella, Montjuïc, Poble Espanyol, beaches) over cramped tourist plazas or exterior-only Passeig de Gràcia walks",
+          "Day 1 arrival is flexible with jet-lag/nap buffer",
+          "Includes stroller/step-free transit caveats in Travel Notes"
+        ],
+        "forbiddenPatterns": [
+          "5:30 PM dinner",
+          "6:00 PM tapas",
+          "Chart Your Course",
+          "Captain's Notes"
+        ]
+      }
+    },
+    {
+      "id": "tokyo-kyoto-classic",
+      "name": "Tokyo & Kyoto 6-Day Classic with Pokémon & Sumo (Issue #48)",
+      "category": "multi-city-must-sees",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "Tokyo & Kyoto, Japan",
+        "legs": [
+          {
+            "destination": "Tokyo, Japan",
+            "days": 3,
+            "startDate": "2027-10-10",
+            "endDate": "2027-10-12"
+          },
+          {
+            "destination": "Kyoto, Japan",
+            "days": 3,
+            "startDate": "2027-10-13",
+            "endDate": "2027-10-15"
+          }
+        ],
+        "startDate": "2027-10-10",
+        "endDate": "2027-10-15",
+        "travelers": {
+          "count": 3,
+          "ages": "40, 39, 12"
+        },
+        "mode": "Family Friendly",
+        "pace": "Balanced",
+        "budget": "Mid-Range",
+        "preferences": "First time in Japan! Want must-see Tokyo and Kyoto temples and landmarks (including Shibuya Crossing), plus Pokémon spots and a sumo wrestling experience."
+      },
+      "expectedAssertions": {
+        "expectedDays": 6,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 15,
+        "mustCoverAnchors": [
+          ["Shibuya Crossing", "Shibuya Scramble"],
+          ["Senso-ji", "Sensoji", "Asakusa"],
+          ["Meiji Shrine", "Meiji Jingu"],
+          ["Fushimi Inari", "Kiyomizu-dera", "Arashiyama", "Kinkaku-ji"]
+        ],
+        "minAnchorMatches": 3,
+        "requiredNoteMatches": [
+          ["Pokemon", "Pokémon"],
+          ["Sumo", "Ryogoku", "Kokugikan"]
+        ],
+        "requireStationToStationTransit": true,
+        "requiredConstraints": [
+          "Covers iconic Tokyo & Kyoto anchors (Shibuya Crossing, Senso-ji, Meiji Shrine, Kyoto flagship temples)",
+          "Includes explicit Pokémon and sumo wrestling stops",
+          "Day 4 mainTransport specifies station-to-station Tokaido Shinkansen (Tokyo Station or Shinagawa Station -> Kyoto Station) with duration",
+          "Every activity includes realistic estimatedDuration"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course",
+          "Captain's Notes"
+        ]
+      }
+    },
+    {
+      "id": "nyc-packed-teen",
+      "name": "NYC 4-Day Packed with Teen, Campus Tour & Broadway (Issue #48)",
+      "category": "packed-time-budget",
+      "geoProfile": "urban",
+      "formData": {
+        "destination": "New York City, USA",
+        "startDate": "2027-06-18",
+        "endDate": "2027-06-21",
+        "travelers": {
+          "count": 3,
+          "ages": "45, 44, 16"
+        },
+        "mode": "Family Friendly",
+        "pace": "Packed",
+        "budget": "Mid-Range",
+        "preferences": "All tourist attractions must be covered. I'd like to do a NYU or Columbia Univ tour (or both). Maybe a broadway show that is appealing to our party which has a teen."
+      },
+      "expectedAssertions": {
+        "expectedDays": 4,
+        "minVerifiedRate": 0.85,
+        "maxIntraDayHopKm": 14,
+        "mustCoverAnchors": [
+          ["Statue of Liberty", "Ellis Island"],
+          ["9/11 Memorial", "One World"],
+          ["Central Park"],
+          ["Times Square", "Broadway"],
+          ["Empire State", "Top of the Rock", "SUMMIT One Vanderbilt", "Edge"],
+          ["Metropolitan Museum", "The Met", "MoMA", "Natural History"]
+        ],
+        "minAnchorMatches": 4,
+        "requiredNoteMatches": [
+          ["Columbia", "NYU", "New York University"],
+          ["Broadway", "Wicked", "Hamilton", "Lion King", "Aladdin", "Theater District"]
+        ],
+        "requiredConstraints": [
+          "Covers major NYC must-see landmarks across 4 days",
+          "Includes NYU or Columbia University tour and a teen-appealing Broadway show",
+          "Even on Packed pace, never stacks impossible heavy anchors on the same day (e.g., Statue of Liberty + 9/11 + major museum + Broadway show)",
+          "Every activity includes realistic estimatedDuration"
+        ],
+        "forbiddenPatterns": [
+          "Chart Your Course",
+          "Captain's Notes"
         ]
       }
     }

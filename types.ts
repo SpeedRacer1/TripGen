@@ -60,6 +60,7 @@ export interface ActivityDetail {
   title: string;
   description: string;
   location: string;
+  estimatedDuration?: string; // Suggested time to spend at this stop (e.g., "1.5–2 hours")
   coordinates?: { lat: number; lng: number }; // Added for map pins
   link: string;
   photoUrl?: string;

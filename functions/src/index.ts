@@ -203,12 +203,12 @@ async function enforceRateLimit(
 function getPaceGuidance(pace: string): string {
   switch (pace) {
     case "Relaxed":
-      return "Relaxed (1 unhurried highlight per time slot with extra café, scenic, or leisure breathing room)";
+      return "Relaxed (1 unhurried highlight per time slot with extra café, scenic, or leisure breathing room; ~4-6 hours of scheduled sightseeing/day; max 1 heavy half-day anchor per day)";
     case "Packed":
-      return "Packed (2 rich activities per time slot, maximizing must-see landmarks, neighborhoods, and experiences)";
+      return "Packed (energetic full-day rhythm maximizing must-see landmarks, ~8-10 hours/day total; up to 2 activities per slot ONLY when their combined durations + transit realistically fit inside that 3-4 hour window. NEVER cram two heavy half-day anchors—such as Statue of Liberty/ferries, major museums like the Met/Louvre, Broadway shows, theme parks, or university tours—into the same slot, and NEVER exceed 2 heavy anchors in one day)";
     case "Balanced":
     default:
-      return "Balanced (1-2 well-paced activities per time slot with smooth transitions and natural downtime)";
+      return "Balanced (1-2 well-paced activities per time slot with smooth transitions and natural downtime; ~6-8 hours of scheduled sightseeing/day; max 1 heavy half-day anchor per day)";
   }
 }
 
@@ -312,7 +312,7 @@ function buildSingleOptionPrompt(
               leg.startDate && leg.endDate ? ` (${leg.startDate} to ${leg.endDate})` : "";
             return `- Leg ${idx + 1}: ${leg.destination.trim()} — ${leg.days} day(s)${range}`;
           })
-          .join("\n")}\nInclude realistic inter-city transit details in "mainTransport" on transition days between legs.\n`
+          .join("\n")}\nOn EVERY transition day between cities, "mainTransport" MUST specify exact departure station/airport -> arrival station/airport, train/line/carrier name, and approximate travel time (e.g., "Tokaido Shinkansen (Nozomi/Hikari) from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m"), and reduce that day's activities to account for transit.\n`
       : "";
 
   const expectedDaysLine =
@@ -324,27 +324,35 @@ function buildSingleOptionPrompt(
 
   let prompt = `
 Create 1 thorough, refined, Modern Editorial travel itinerary option (Option ${optionNumber}) for a trip to ${destination}.
-Use warm, magazine-grade travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, and avoid nautical clichés ("voyage", "chart your course", "captain", "logbook").
+Use warm, magazine-grade travel copy tailored strictly to the traveler's style and preferences — never force adventure/hiking/kayaking activities unless the traveler asks for them, and avoid nautical clichés ("voyage", "chart your course", "captain", "logbook", "bridge").
 
 Trip Details:
-- Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and note inter-city transport in mainTransport)
+- Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and specify exact station-to-station or airport-to-airport inter-city transport with carrier/line and duration in mainTransport on transition days)
 - Dates: ${formData.startDate} to ${formData.endDate}${expectedDaysLine}
 - Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
 - Travel Style / Mode: ${mode}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
-- Specific Likes/Dislikes: ${formData.preferences || "None specified"}
+- Specific Likes/Dislikes (Travel Notes): ${formData.preferences || "None specified"}
 ${legsSection}
 
 CRITICAL REQUIREMENTS:
 1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
 2. ONE SPECIFIC VENUE PER ACTIVITY: Use a single, real, searchable landmark, museum, park, neighborhood, or restaurant name in "title" (e.g., "Blue Lagoon" or "Clube de Fado") and the neighborhood + city in "location". NEVER combine two different venues or transit + attraction into a single activity title (no "X & Y" compound titles).
-3. TIGHT NEIGHBORHOOD CLUSTERING: Cluster each day's Morning, Afternoon, and Evening stops within the same or adjacent neighborhoods so consecutive stops are a short walk or quick transit ride apart. Avoid cross-city zig-zagging or unnecessary distant day trips unless explicitly requested.
-4. ZERO DUPLICATES: Never repeat the same venue, landmark, or restaurant across different days.
-5. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
-6. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
-7. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
-8. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
+3. MUST-SEE ANCHOR COVERAGE & TRAVEL NOTES FULFILLMENT: For Option 1 (unless Travel Notes explicitly request off-the-beaten-path only), anchor the itinerary on the destination's iconic flagship landmarks proportional to trip length (e.g., Shibuya Crossing, Senso-ji, and Meiji Shrine in Tokyo; Fushimi Inari and Kiyomizu-dera in Kyoto; Statue of Liberty, 9/11 Memorial, Central Park, and Broadway/Times Square in NYC). Explicitly fulfill EVERY concrete request in Travel Notes (such as specific museums, university tours, Broadway shows, Pokémon/anime spots, sumo, or dietary/accessibility needs).
+4. PER-STOP ESTIMATED DURATION & REALISTIC TIME BUDGETS: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace.
+5. STATION-TO-STATION INTER-CITY TRANSIT: Whenever the route changes cities (via legs or multi-city destination), "mainTransport" on the transition day MUST name the exact origin station/airport, destination station/airport, line/train/carrier, and travel duration (e.g., "Tokaido Shinkansen from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m" or "High-speed Frecciarossa train from Roma Termini to Firenze Santa Maria Novella, ~1h 35m").
+6. LOCAL CULTURAL, DINING & FAMILY REALISM:
+   - Respect local dining hours: do NOT schedule early 5:30–7:00 PM sit-down dinners or tapas in late-dining cultures (Spain, Italy, Argentina, Greece, etc., where kitchens open at 8:00 PM+). When traveling with toddlers/young children in late-dining countries, explicitly note local dinner hours and suggest bakeries, markets, cafés, or apartment/hotel meals for early dinners.
+   - For toddlers/young kids, avoid tiny crowded tourist-ringed plazas or crowded exterior-only shopping boulevards as multi-hour stops; favor car-free/open spaces, parks, beaches, and interactive museums.
+   - For family or long-haul trips, keep Day 1 arrival flexible (unscheduled neighborhood stroll, quiet terrace, nap/jet-lag buffer) instead of rigid back-to-back afternoon blocks.
+   - When traveling with toddlers, strollers, or mobility needs, include specific step-free/stroller transit caveats (e.g., non-adapted metro stations) in travelTips.
+7. TIGHT NEIGHBORHOOD CLUSTERING: Cluster each day's Morning, Afternoon, and Evening stops within the same or adjacent neighborhoods so consecutive stops are a short walk or quick transit ride apart. Avoid cross-city zig-zagging or unnecessary distant day trips unless explicitly requested.
+8. ZERO DUPLICATES: Never repeat the same venue, landmark, or restaurant across different days.
+9. Provide accurate Latitude and Longitude (numbers) for EVERY activity.
+10. Recommend 3 specific accommodations (1 Budget, 1 Mid-Range, 1 Luxury) tailored to this route, highlighting options that fit the ${budget} tier.
+11. Generate 3-4 distinct community/official links (Reddit search URL, TripAdvisor forum search URL, official tourism board).
+12. Include weather expectations with average temperatures in BOTH Celsius and Fahrenheit.
 `;
 
   if (optionNumber === 2 && existingOptionContext) {
@@ -384,7 +392,7 @@ Line 1 (overview + travelTips):
 {"type":"overview","tripTitle":"...","summary":"...","travelTips":{"weatherExpectations":"...","whatToPack":["..."],"typicalPricing":"...","languageAndEtiquette":"...","moneySavingTips":"...","foodAndDrink":"..."}}
 
 Lines 2..N (one line per day of the trip, in chronological order):
-{"type":"day","day":{"date":"YYYY-MM-DD","day":"Day 1","mainTransport":"...","morning":[{"title":"...","description":"...","location":"...","coordinates":{"lat":0.0,"lng":0.0},"link":"https://..."}],"afternoon":[...],"evening":[...]}}
+{"type":"day","day":{"date":"YYYY-MM-DD","day":"Day 1","mainTransport":"...","morning":[{"title":"...","description":"...","location":"...","estimatedDuration":"1.5–2 hours","coordinates":{"lat":0.0,"lng":0.0},"link":"https://..."}],"afternoon":[...],"evening":[...]}}
 
 Next line (accommodations):
 {"type":"accommodations","accommodations":[{"name":"...","type":"Budget","description":"...","estimatedCost":"..."},{"name":"...","type":"Mid-Range","description":"...","estimatedCost":"..."},{"name":"...","type":"Luxury","description":"...","estimatedCost":"..."}]}
@@ -405,6 +413,11 @@ const activityItemSchema = {
     title: { type: Type.STRING },
     description: { type: Type.STRING },
     location: { type: Type.STRING },
+    estimatedDuration: {
+      type: Type.STRING,
+      description:
+        "Realistic suggested time to spend at this stop before heading to the next (e.g. '45 min', '1.5 hours', '2–3 hours').",
+    },
     coordinates: {
       type: Type.OBJECT,
       properties: {
@@ -415,7 +428,7 @@ const activityItemSchema = {
     },
     link: { type: Type.STRING },
   },
-  required: ["title", "description", "location", "link", "coordinates"],
+  required: ["title", "description", "location", "estimatedDuration", "link", "coordinates"],
 };
 
 const swapAlternativesResponseSchema = {
@@ -866,7 +879,7 @@ Traveler Preferences: ${formData.preferences || "None specified"}
 
 Requirements:
 1. Return one complete day object per missing day listed above, with exact "day" and "date" values.
-2. Fill morning, afternoon, and evening with ONE specific, real, searchable venue per activity (no compound "X & Y" titles) + accurate lat/lng coordinates.
+2. Fill morning, afternoon, and evening with ONE specific, real, searchable venue per activity (no compound "X & Y" titles), realistic "estimatedDuration" (e.g. "1.5 hours", "2–3 hours"), and accurate lat/lng coordinates.
 3. Cluster each day's stops within the same or adjacent neighborhoods and respect the traveler's pace (${getPaceGuidance(formData.pace || "Balanced")}), budget (${getBudgetGuidance(formData.budget || "Mid-Range")}), and preferences.
 4. Do NOT repeat places already planned on other days: ${existingTitles.join("; ") || "None"}.
 `;
@@ -1103,7 +1116,7 @@ CRITICAL REQUIREMENTS:
 2. Each alternative MUST be a real, specific, searchable place, landmark, neighborhood gem, café, restaurant, museum, or experience (no generic filler).
 3. Do NOT suggest any of these already-scheduled places: ${avoidList.join("; ")}.
 4. Match the ${budget} budget tier and ${pace} pace.
-5. Include accurate Latitude and Longitude numbers and a concise 1-2 sentence description for each alternative.
+5. Include accurate Latitude and Longitude numbers, a realistic "estimatedDuration" (e.g. "45 min", "1.5–2 hours"), and a concise 1-2 sentence description for each alternative.
 `;
 
     try {
