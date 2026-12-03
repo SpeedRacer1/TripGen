@@ -685,20 +685,25 @@ function checkGeoCoherence(testCase, itinerary) {
   for (let dIdx = 0; dIdx < schedule.length; dIdx++) {
     const day = schedule[dIdx];
     const legIdx = dayToLeg[dIdx];
+    const isTransitionDay = dIdx > 0 && dayToLeg[dIdx] !== dayToLeg[dIdx - 1];
+    const prevCentroid = isTransitionDay ? legMedians.get(dayToLeg[dIdx - 1]) : null;
     const centroid = legMedians.get(legIdx);
     if (!centroid) continue;
-    const ordered = [
-      ...(Array.isArray(day?.morning) ? day.morning : []),
-      ...(Array.isArray(day?.afternoon) ? day.afternoon : []),
-      ...(Array.isArray(day?.evening) ? day.evening : []),
-    ];
-    for (const act of ordered) {
-      if (!isValidCoord(act?.coordinates)) continue;
-      const d = haversineKm(act.coordinates, centroid);
-      if (d > outlierFailKm) {
-        outlierFails.push(
-          `${day.day}: "${act.title}" is ${d.toFixed(1)} km from leg median`
-        );
+    for (const period of ["morning", "afternoon", "evening"]) {
+      const items = Array.isArray(day?.[period]) ? day[period] : [];
+      for (const act of items) {
+        if (!isValidCoord(act?.coordinates)) continue;
+        const d = haversineKm(act.coordinates, centroid);
+        const matchesPrevLegMorning =
+          isTransitionDay &&
+          period === "morning" &&
+          prevCentroid &&
+          haversineKm(act.coordinates, prevCentroid) <= outlierFailKm;
+        if (d > outlierFailKm && !matchesPrevLegMorning) {
+          outlierFails.push(
+            `${day.day}: "${act.title}" is ${d.toFixed(1)} km from leg median`
+          );
+        }
       }
     }
   }
