@@ -169,6 +169,66 @@ async function sendWhatsAppText(
   }
 }
 
+async function sendWhatsAppItineraryCard(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  params: {
+    imageUrl: string;
+    bodyText: string;
+    footerText: string;
+    buttonLabel: string;
+    buttonUrl: string;
+    fallbackText: string;
+  }
+): Promise<void> {
+  const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${phoneNumberId}/messages`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        header: {
+          type: "image",
+          image: {
+            link: params.imageUrl,
+          },
+        },
+        body: {
+          text: params.bodyText.slice(0, 1024),
+        },
+        footer: {
+          text: params.footerText.slice(0, 60),
+        },
+        action: {
+          name: "cta_url",
+          parameters: {
+            display_text: params.buttonLabel.slice(0, 20),
+            url: params.buttonUrl,
+          },
+        },
+      },
+    }),
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    console.error(
+      "WhatsApp interactive card error (falling back to text):",
+      response.status,
+      errText.slice(0, 400)
+    );
+    await sendWhatsAppText(phoneNumberId, accessToken, to, params.fallbackText);
+  }
+}
+
 async function downloadWhatsAppMedia(
   mediaId: string,
   accessToken: string,
@@ -429,6 +489,53 @@ function buildEditorialWhatsAppReply(
     `*Open your interactive map & claim to edit:*\n${tripUrl}\n\n` +
     `_Reply to swap a stop, drop a flight/hotel PDF, or send feedback._`
   );
+}
+
+const DEFAULT_CARD_HERO_IMAGE = "https://tripgen.ai/og-image.jpg?v=3";
+
+function extractHeroPhotoUrl(option: GeneratedItineraryOption): string {
+  const days = Array.isArray(option.schedule) ? option.schedule : [];
+  for (const d of days) {
+    const slots = [
+      ...(Array.isArray(d.morning) ? d.morning : []),
+      ...(Array.isArray(d.afternoon) ? d.afternoon : []),
+      ...(Array.isArray(d.evening) ? d.evening : []),
+    ];
+    for (const stop of slots) {
+      const photoUrl =
+        typeof stop?.photoUrl === "string" ? stop.photoUrl.trim() : "";
+      if (photoUrl.startsWith("https://")) {
+        return photoUrl;
+      }
+    }
+  }
+  return DEFAULT_CARD_HERO_IMAGE;
+}
+
+function buildEditorialWhatsAppCardBody(
+  option: GeneratedItineraryOption,
+  hasImportedBooking: boolean
+): string {
+  const days = Array.isArray(option.schedule) ? option.schedule : [];
+  const highlights = days
+    .slice(0, 3)
+    .map((d) => {
+      const firstStop =
+        d.morning?.[0]?.title || d.afternoon?.[0]?.title || "Curated stops";
+      return `• *${d.day}:* ${firstStop}`;
+    })
+    .join("\n");
+
+  const bookingLine = hasImportedBooking
+    ? "_Your flight & hotel details are anchored in._\n\n"
+    : "";
+
+  return (
+    `*${option.tripTitle}*\n\n` +
+    `${option.summary}\n\n` +
+    bookingLine +
+    (highlights ? highlights : "")
+  ).trim();
 }
 
 export function createWhatsAppHandlers(deps: WhatsAppDeps) {
@@ -953,7 +1060,23 @@ LATEST TRAVELER MESSAGE:
           expiresAt: now + SESSION_TTL_MS,
         });
 
-        await sendWhatsAppText(phoneNumberId, accessToken, senderWaId, replyText);
+        const heroPhotoUrl = extractHeroPhotoUrl(primaryOption);
+        const cardImageUrl = heroPhotoUrl.startsWith("https://tripgen.ai/")
+          ? heroPhotoUrl
+          : `https://tripgen.ai/card-image/${sharedDocRef.id}.jpg`;
+        const cardBody = buildEditorialWhatsAppCardBody(
+          primaryOption,
+          hasImportedBooking
+        );
+
+        await sendWhatsAppItineraryCard(phoneNumberId, accessToken, senderWaId, {
+          imageUrl: cardImageUrl,
+          bodyText: cardBody,
+          footerText: "TripGen · Reply to tweak, drop a PDF, or send feedback",
+          buttonLabel: "Open on TripGen",
+          buttonUrl: tripUrl,
+          fallbackText: replyText,
+        });
         res.status(200).json({ status: "generated", tripId: sharedDocRef.id });
       } catch (err) {
         console.error("handleInboundWhatsApp error:", err);

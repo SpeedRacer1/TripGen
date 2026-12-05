@@ -156,7 +156,10 @@ async function fetchSharedTripMeta(tripId) {
     return {
       title: displayTitle,
       description: displayDescription,
-      image: heroImage || DEFAULT_OG_IMAGE,
+      image: heroImage
+        ? `${SITE_ORIGIN}/card-image/${encodeURIComponent(tripId)}.jpg`
+        : DEFAULT_OG_IMAGE,
+      rawHeroImage: heroImage,
       url: `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}`,
     };
   } catch {
@@ -200,6 +203,73 @@ async function fetchShortLink(code) {
 
     const qs = params.toString();
     return `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+const TRIPGEN_PILL_SVG = Buffer.from(`
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="68" viewBox="0 0 228 68">
+  <rect x="0" y="0" width="228" height="68" rx="34" fill="#0F172A" fill-opacity="0.72"/>
+  <rect x="1" y="1" width="226" height="66" rx="33" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <text x="72" y="43" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.4" fill="#FFFFFF">TripGen</text>
+</svg>
+`);
+
+const LOGO_PNG_PATH = path.join(DIST_DIR, 'logo512.png');
+
+let sharpLoader = null;
+async function getSharp() {
+  if (!sharpLoader) {
+    sharpLoader = import('sharp')
+      .then((m) => m.default || m)
+      .catch(() => null);
+  }
+  return sharpLoader;
+}
+
+let resizedLogoPromise = null;
+async function getResizedLogo(sharp) {
+  if (!resizedLogoPromise) {
+    resizedLogoPromise = fs.existsSync(LOGO_PNG_PATH)
+      ? sharp(LOGO_PNG_PATH).resize(48, 48).png().toBuffer().catch(() => null)
+      : Promise.resolve(null);
+  }
+  return resizedLogoPromise;
+}
+
+/**
+ * Fetches a trip's hero photo, resizes to 1200x630, and composites the TripGen logo pill in the top-left.
+ */
+async function renderBrandedCardImage(tripId) {
+  const sharp = await getSharp();
+  if (!sharp) return null;
+
+  const meta = await fetchSharedTripMeta(tripId);
+  const sourceUrl = meta?.rawHeroImage || '';
+  if (!sourceUrl.startsWith('https://')) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const imgRes = await fetch(sourceUrl, { signal: controller.signal });
+    if (!imgRes.ok) return null;
+    const inputBuf = Buffer.from(await imgRes.arrayBuffer());
+    if (inputBuf.length === 0) return null;
+
+    const overlays = [{ input: TRIPGEN_PILL_SVG, top: 28, left: 28 }];
+    const logoBuf = await getResizedLogo(sharp);
+    if (logoBuf) {
+      overlays.push({ input: logoBuf, top: 38, left: 40 });
+    }
+
+    return await sharp(inputBuf)
+      .resize(1200, 630, { fit: 'cover', position: 'centre' })
+      .composite(overlays)
+      .jpeg({ quality: 84, progressive: true, mozjpeg: true })
+      .toBuffer();
   } catch {
     return null;
   } finally {
@@ -311,7 +381,31 @@ const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
 
-    // 0. Shortlink redirect route: /t/:code -> /trip/:tripId?utm_medium=...&ct=...
+    // 0a. Branded hero card image route: /card-image/:tripId.jpg
+    const cardImageMatch = pathname.match(/^\/card-image\/([A-Za-z0-9_-]{4,128})\.jpg$/);
+    if (cardImageMatch) {
+      const jpgBuf = await renderBrandedCardImage(cardImageMatch[1]);
+      if (jpgBuf) {
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(jpgBuf.length),
+          'Cache-Control': 'public, max-age=86400',
+        });
+        if (req.method === 'HEAD') res.end();
+        else res.end(jpgBuf);
+        return;
+      }
+      res.writeHead(302, {
+        ...SECURITY_HEADERS,
+        Location: DEFAULT_OG_IMAGE,
+        'Cache-Control': 'public, max-age=300',
+      });
+      res.end();
+      return;
+    }
+
+    // 0b. Shortlink redirect route: /t/:code -> /trip/:tripId?utm_medium=...&ct=...
     const shortMatch = pathname.match(/^\/t\/([A-Za-z0-9_-]{4,32})\/?$/);
     if (shortMatch) {
       const targetUrl = await fetchShortLink(shortMatch[1]);
