@@ -1061,13 +1061,16 @@ LATEST TRAVELER MESSAGE:
         });
 
         const heroPhotoUrl = extractHeroPhotoUrl(primaryOption);
+        const cardImageUrl = heroPhotoUrl.startsWith("https://tripgen.ai/")
+          ? heroPhotoUrl
+          : `https://tripgen.ai/card-image/${sharedDocRef.id}.jpg`;
         const cardBody = buildEditorialWhatsAppCardBody(
           primaryOption,
           hasImportedBooking
         );
 
         await sendWhatsAppItineraryCard(phoneNumberId, accessToken, senderWaId, {
-          imageUrl: heroPhotoUrl,
+          imageUrl: cardImageUrl,
           bodyText: cardBody,
           footerText: "TripGen · Reply to tweak, drop a PDF, or send feedback",
           buttonLabel: "Open on TripGen",

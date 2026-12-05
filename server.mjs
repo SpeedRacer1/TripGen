@@ -156,7 +156,10 @@ async function fetchSharedTripMeta(tripId) {
     return {
       title: displayTitle,
       description: displayDescription,
-      image: heroImage || DEFAULT_OG_IMAGE,
+      image: heroImage
+        ? `${SITE_ORIGIN}/card-image/${encodeURIComponent(tripId)}.jpg`
+        : DEFAULT_OG_IMAGE,
+      rawHeroImage: heroImage,
       url: `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}`,
     };
   } catch {
@@ -200,6 +203,61 @@ async function fetchShortLink(code) {
 
     const qs = params.toString();
     return `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+const TRIPGEN_BADGE_SVG = Buffer.from(`
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="68" viewBox="0 0 232 68">
+  <rect x="0" y="0" width="232" height="68" rx="34" fill="#0F172A" fill-opacity="0.72"/>
+  <rect x="1" y="1" width="230" height="66" rx="33" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <g transform="translate(12, 10) scale(0.75)">
+    <rect width="64" height="64" rx="16" fill="#F6F8F2"/>
+    <path d="M13 18C13 15.8 14.8 14 17 14H47C49.2 14 51 15.8 51 18V27C48.2 27 46 29.2 46 32C46 34.8 48.2 37 51 37V46C51 48.2 49.2 50 47 50H17C14.8 50 13 48.2 13 46V37C15.8 37 18 34.8 18 32C18 29.2 15.8 27 13 27V18Z" fill="#166534"/>
+    <line x1="20" y1="32" x2="44" y2="32" stroke="#D7F5DF" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.55"/>
+    <path d="M38 33.5v-1.8l-5.8-3.6V24.2c0-.7-.5-1.2-1.2-1.2s-1.2.5-1.2 1.2v3.9L24 31.7v1.8l5.8-1.8v4l-1.5 1.1v1.2l2.7-.8 2.7.8v-1.2l-1.5-1.1v-4l5.8 1.8z" fill="#FF4B1F" transform="rotate(90 31 32)"/>
+  </g>
+  <text x="74" y="43" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.4" fill="#FFFFFF">TripGen</text>
+</svg>
+`);
+
+let sharpLoader = null;
+async function getSharp() {
+  if (!sharpLoader) {
+    sharpLoader = import('sharp')
+      .then((m) => m.default || m)
+      .catch(() => null);
+  }
+  return sharpLoader;
+}
+
+/**
+ * Fetches a trip's hero photo, resizes to 1200x630, and composites the TripGen logo pill in the top-left.
+ */
+async function renderBrandedCardImage(tripId) {
+  const sharp = await getSharp();
+  if (!sharp) return null;
+
+  const meta = await fetchSharedTripMeta(tripId);
+  const sourceUrl = meta?.rawHeroImage || '';
+  if (!sourceUrl.startsWith('https://')) return null;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const imgRes = await fetch(sourceUrl, { signal: controller.signal });
+    if (!imgRes.ok) return null;
+    const inputBuf = Buffer.from(await imgRes.arrayBuffer());
+    if (inputBuf.length === 0) return null;
+
+    return await sharp(inputBuf)
+      .resize(1200, 630, { fit: 'cover', position: 'centre' })
+      .composite([{ input: TRIPGEN_BADGE_SVG, top: 28, left: 28 }])
+      .jpeg({ quality: 84, progressive: true, mozjpeg: true })
+      .toBuffer();
   } catch {
     return null;
   } finally {
@@ -311,7 +369,31 @@ const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
 
-    // 0. Shortlink redirect route: /t/:code -> /trip/:tripId?utm_medium=...&ct=...
+    // 0a. Branded hero card image route: /card-image/:tripId.jpg
+    const cardImageMatch = pathname.match(/^\/card-image\/([A-Za-z0-9_-]{4,128})\.jpg$/);
+    if (cardImageMatch) {
+      const jpgBuf = await renderBrandedCardImage(cardImageMatch[1]);
+      if (jpgBuf) {
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/jpeg',
+          'Content-Length': String(jpgBuf.length),
+          'Cache-Control': 'public, max-age=86400',
+        });
+        if (req.method === 'HEAD') res.end();
+        else res.end(jpgBuf);
+        return;
+      }
+      res.writeHead(302, {
+        ...SECURITY_HEADERS,
+        Location: DEFAULT_OG_IMAGE,
+        'Cache-Control': 'public, max-age=300',
+      });
+      res.end();
+      return;
+    }
+
+    // 0b. Shortlink redirect route: /t/:code -> /trip/:tripId?utm_medium=...&ct=...
     const shortMatch = pathname.match(/^\/t\/([A-Za-z0-9_-]{4,32})\/?$/);
     if (shortMatch) {
       const targetUrl = await fetchShortLink(shortMatch[1]);

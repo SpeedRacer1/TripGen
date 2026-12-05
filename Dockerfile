@@ -8,10 +8,11 @@ RUN npm install
 COPY . .
 RUN npm run build
 
-# Stage 2: Serve static bundle + dynamic /trip/:id OG previews via Node 22 on Cloud Run port 8080
+# Stage 2: Serve static bundle + dynamic /trip/:id OG previews & branded /card-image/:id.jpg via Node 22 on Cloud Run port 8080
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+RUN npm install --no-save sharp
 COPY server.mjs ./server.mjs
 COPY --from=builder /app/dist ./dist
 
