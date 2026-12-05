@@ -9,7 +9,9 @@ interface SharedTripArrivalProps {
   formData: TripFormData;
   itinerary: GeneratedResponse;
   showArrivalCard: boolean;
+  source?: string | null;
   onOpenItinerary: () => void;
+  onClaimTrip?: () => void;
   onRemixTrip: () => void;
   onPlanNew: () => void;
 }
@@ -18,11 +20,14 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
   formData,
   itinerary,
   showArrivalCard,
+  source,
   onOpenItinerary,
+  onClaimTrip,
   onRemixTrip,
   onPlanNew,
 }) => {
   const prefersReduced = useReducedMotion();
+  const isHeadless = Boolean(source?.startsWith('headless_'));
   const primaryOption = itinerary.options[0];
   const schedule = primaryOption?.schedule || [];
 
@@ -98,11 +103,11 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-acid-mint truncate">
-                  SHARED ITINERARY · {routeCode}
+                  {isHeadless ? 'YOUR PERSONALIZED ITINERARY' : 'SHARED ITINERARY'} · {routeCode}
                 </span>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">
-                AIRMAIL
+                {source === 'headless_whatsapp' ? 'WHATSAPP' : 'AIRMAIL'}
               </span>
             </div>
 
@@ -113,7 +118,7 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                   data-testid="shared-arrival-heading"
                   className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-900 leading-tight"
                 >
-                  You’ve been sent a trip plan
+                  {isHeadless ? 'Your trip plan is ready' : 'You’ve been sent a trip plan'}
                 </h2>
                 <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
                   Explore every stop, neighborhood note, and route on the interactive map.
@@ -125,7 +130,7 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                 subtitle={`${stats.days} days · ${stats.stops} curated stops · Verified routes`}
                 routeStamp={(formData.destination || 'ITINERARY').toUpperCase()}
                 metaStamp={`${stats.days} DAYS`}
-                editionLabel="SHARED EDITION"
+                editionLabel={isHeadless ? 'PERSONALIZED EDITION' : 'SHARED EDITION'}
                 imageUrl={stats.heroPhoto}
               />
 
@@ -165,8 +170,8 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
               <div className="w-3.5 h-6 rounded-l-full bg-ink-900/20 border-y border-l border-leaf-rule -mr-px" />
             </div>
 
-            {/* Single Focused Arrival CTA */}
-            <div className="p-5 sm:p-6 pt-4 bg-cream-canvas/45">
+            {/* Arrival CTAs */}
+            <div className="p-5 sm:p-6 pt-4 bg-cream-canvas/45 space-y-2.5">
               <motion.button
                 type="button"
                 whileTap={prefersReduced ? undefined : { scale: 0.98 }}
@@ -174,9 +179,19 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
                 onClick={onOpenItinerary}
                 className="w-full min-h-[48px] px-5 py-3 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
               >
-                <span>Open Itinerary</span>
+                <span>{isHeadless ? 'Explore Itinerary' : 'Open Itinerary'}</span>
                 <ArrowRightIcon className="w-4 h-4" />
               </motion.button>
+              {isHeadless && onClaimTrip && (
+                <button
+                  type="button"
+                  onClick={onClaimTrip}
+                  data-testid="claim-trip-btn"
+                  className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-paper-card hover:bg-cream-canvas text-ink-900 border border-leaf-rule font-sans font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>Claim &amp; Edit This Trip</span>
+                </button>
+              )}
             </div>
           </motion.div>
         </div>
@@ -195,30 +210,45 @@ export const SharedTripArrival: React.FC<SharedTripArrivalProps> = ({
               <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-acid-mint truncate">
-                  SHARED · {formData.destination || 'ITINERARY'}
+                  {isHeadless ? 'YOUR TRIP' : 'SHARED'} · {formData.destination || 'ITINERARY'}
                 </p>
                 <p className="text-xs text-white/80 truncate hidden sm:block">
-                  Customize dates, pace &amp; stops for your own trip
+                  {isHeadless
+                    ? 'Claim to save, swap stops & auto-sync future WhatsApp trips'
+                    : 'Customize dates, pace & stops for your own trip'}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={onPlanNew}
-                className="hidden sm:inline-flex min-h-[44px] px-3.5 rounded-full text-white/80 hover:text-white font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors items-center"
-              >
-                New Trip
-              </button>
-              <button
-                type="button"
-                onClick={onRemixTrip}
-                className="min-h-[44px] px-4 sm:px-5 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-sm"
-              >
-                <span>Remix Trip</span>
-                <ArrowRightIcon className="w-3.5 h-3.5" />
-              </button>
+              {!isHeadless && (
+                <button
+                  type="button"
+                  onClick={onPlanNew}
+                  className="hidden sm:inline-flex min-h-[44px] px-3.5 rounded-full text-white/80 hover:text-white font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors items-center"
+                >
+                  New Trip
+                </button>
+              )}
+              {isHeadless && onClaimTrip ? (
+                <button
+                  type="button"
+                  onClick={onClaimTrip}
+                  className="min-h-[44px] px-4 sm:px-5 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                >
+                  <span>Claim &amp; Edit</span>
+                  <ArrowRightIcon className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onRemixTrip}
+                  className="min-h-[44px] px-4 sm:px-5 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                >
+                  <span>Remix Trip</span>
+                  <ArrowRightIcon className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </motion.div>
         </div>

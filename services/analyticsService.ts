@@ -16,7 +16,9 @@ export type AnalyticsEventName =
   | 'sample_route_selected'
   | 'sample_preview_opened'
   | 'trip_exported'
-  | 'auth_completed';
+  | 'auth_completed'
+  | 'headless_trip_claimed'
+  | 'referral_link_opened';
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
