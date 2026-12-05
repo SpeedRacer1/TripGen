@@ -190,10 +190,10 @@ async function enforceRateLimit(
         throw new HttpsError(
           "resource-exhausted",
           action === "swap"
-            ? "You've reached the guest swap limit for today. Sign in for free to keep customizing your itinerary!"
+            ? "You've reached today's guest swap preview limit — sign in free to keep customizing your itinerary!"
             : action === "import"
-              ? "You've reached the guest booking import limit for today. Sign in for free to keep importing trips!"
-              : "You've used your free guest trip for today. Sign in for free to keep planning and saving trips!"
+              ? "You've reached today's guest import preview limit — sign in free to keep importing trips!"
+              : "You've completed your free guest preview trips for today — sign in free to unlock more planning and save your itineraries!"
         );
       }
       throw new HttpsError(
