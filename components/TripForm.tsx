@@ -1021,7 +1021,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {AGE_GROUP_META.map(({ key, label, hint }) => {
                   const count = ageGroups[key];
                   return (
