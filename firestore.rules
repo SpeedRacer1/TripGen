@@ -43,5 +43,26 @@ service cloud.firestore {
     match /place_cache/{docId} {
       allow read, write: if false;
     }
+
+    // Internal headless WhatsApp collections (Cloud Functions Admin SDK only)
+    match /whatsapp_sessions/{docId} {
+      allow read, write: if false;
+    }
+
+    match /whatsapp_links/{docId} {
+      allow read, write: if false;
+    }
+
+    match /beta_feedback/{docId} {
+      allow read, write: if false;
+    }
+
+    match /referral_codes/{docId} {
+      allow read, write: if false;
+    }
+
+    match /referral_credits/{docId} {
+      allow read, write: if false;
+    }
   }
 }

@@ -39,17 +39,36 @@ function isAgentBypassRequest(headerVal: string | string[] | undefined): boolean
   return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
 }
 
-interface TripLeg {
+import { createWhatsAppHandlers } from "./whatsapp";
+
+export interface TripLeg {
   destination: string;
   days: number;
   startDate?: string;
   endDate?: string;
 }
 
-interface BookingImportAttachment {
+export interface BookingImportAttachment {
   name?: string;
   mimeType: string;
   base64Data: string;
+}
+
+export interface ParsedBookingImportResult {
+  destination: string;
+  legs: TripLeg[];
+  startDate?: string;
+  endDate?: string;
+  travelerCount?: number;
+  notesSummary?: string;
+  detectedItems: string[];
+}
+
+export interface GeneratedItineraryOption {
+  tripTitle: string;
+  summary: string;
+  schedule?: DaySchedule[];
+  [key: string]: unknown;
 }
 
 interface ParseBookingImportRequest {
@@ -62,7 +81,7 @@ interface TravelerInfo {
   ages: string;
 }
 
-interface TripFormData {
+export interface TripFormData {
   destination: string;
   legs?: TripLeg[];
   startDate: string;
@@ -907,6 +926,72 @@ Requirements:
 );
 
 /**
+ * Shared non-streaming itinerary generator with Google Places grounding + place_cache reuse.
+ * Used by both `generateItinerary` (onCall) and headless messaging endpoints.
+ */
+async function runItineraryGeneration(
+  ai: GoogleGenAI,
+  formData: TripFormData,
+  placesApiKey: string | null,
+  options?: {
+    refinementInstructions?: string;
+    previousItinerary?: unknown;
+    optionNumber?: 1 | 2;
+    existingOptionContext?: {
+      tripTitle: string;
+      summary: string;
+      activityTitles?: string[];
+    };
+  }
+): Promise<{ options: GeneratedItineraryOption[] }> {
+  const prompt = buildSingleOptionPrompt(
+    formData,
+    options?.optionNumber ?? 1,
+    options?.refinementInstructions,
+    options?.previousItinerary,
+    options?.existingOptionContext,
+    false
+  );
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3.6-flash",
+    contents: prompt,
+    config: {
+      thinkingConfig: { thinkingBudget: 0 },
+      responseMimeType: "application/json",
+      responseSchema: singleOptionResponseSchema,
+    },
+  });
+
+  if (!response.text) {
+    throw new HttpsError("internal", "No response generated from AI.");
+  }
+
+  const parsed = JSON.parse(response.text) as {
+    options?: GeneratedItineraryOption[];
+  };
+
+  if (Array.isArray(parsed.options)) {
+    for (const opt of parsed.options) {
+      if (Array.isArray(opt.schedule)) {
+        opt.schedule = await Promise.all(
+          opt.schedule.map((day) =>
+            enrichDaySchedule(
+              db,
+              day,
+              resolveDestinationForDay(formData, day.date, day.day),
+              placesApiKey
+            )
+          )
+        );
+      }
+    }
+  }
+
+  return { options: Array.isArray(parsed.options) ? parsed.options : [] };
+}
+
+/**
  * Non-streaming Callable fallback (generates 1 option on demand with Places grounding).
  */
 export const generateItinerary = onCall(
@@ -962,52 +1047,14 @@ export const generateItinerary = onCall(
 
     const placesApiKey = getPlacesApiKey();
     const ai = new GoogleGenAI({ apiKey });
-    const prompt = buildSingleOptionPrompt(
-      formData,
-      optionNumber,
-      refinementInstructions,
-      previousItinerary,
-      existingOptionContext,
-      false
-    );
 
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-3.6-flash",
-        contents: prompt,
-        config: {
-          thinkingConfig: { thinkingBudget: 0 },
-          responseMimeType: "application/json",
-          responseSchema: singleOptionResponseSchema,
-        },
+      return await runItineraryGeneration(ai, formData, placesApiKey, {
+        refinementInstructions,
+        previousItinerary,
+        optionNumber,
+        existingOptionContext,
       });
-
-      if (!response.text) {
-        throw new HttpsError("internal", "No response generated from AI.");
-      }
-
-      const parsed = JSON.parse(response.text) as {
-        options?: Array<{ schedule?: DaySchedule[]; [key: string]: unknown }>;
-      };
-
-      if (Array.isArray(parsed.options)) {
-        for (const opt of parsed.options) {
-          if (Array.isArray(opt.schedule)) {
-            opt.schedule = await Promise.all(
-              opt.schedule.map((day) =>
-                enrichDaySchedule(
-                  db,
-                  day,
-                  resolveDestinationForDay(formData, day.date, day.day),
-                  placesApiKey
-                )
-              )
-            );
-          }
-        }
-      }
-
-      return parsed;
     } catch (err: unknown) {
       if (err instanceof HttpsError) throw err;
       console.error("generateItinerary error:", err);
@@ -1289,7 +1336,30 @@ export const parseBookingImport = onCall(
       );
     }
 
-    const instruction = `
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      return await extractBookingsFromPayload(ai, validatedAttachments, rawText);
+    } catch (err: unknown) {
+      if (err instanceof HttpsError) throw err;
+      console.error("parseBookingImport error:", err);
+      throw new HttpsError(
+        "internal",
+        "Failed to read booking confirmation. Please try again."
+      );
+    }
+  }
+);
+
+/**
+ * Shared multimodal booking confirmation extractor used by both `parseBookingImport`
+ * and headless WhatsApp PDF/image ticket uploads.
+ */
+async function extractBookingsFromPayload(
+  ai: GoogleGenAI,
+  validatedAttachments: BookingImportAttachment[],
+  rawText: string
+): Promise<ParsedBookingImportResult> {
+  const instruction = `
 Extract structured trip planning details from the attached travel confirmation(s) (flight e-ticket, hotel reservation, train ticket, or itinerary email).
 
 RULES:
@@ -1302,104 +1372,93 @@ RULES:
 7. If no travel dates or destinations can be found at all, return empty string for destination and empty legs array.
 `;
 
-    const parts: Array<
-      { text: string } | { inlineData: { mimeType: string; data: string } }
-    > = [{ text: instruction }];
+  const parts: Array<
+    { text: string } | { inlineData: { mimeType: string; data: string } }
+  > = [{ text: instruction }];
 
-    if (rawText) {
-      parts.push({
-        text: `PASTED CONFIRMATION TEXT:\n${rawText.slice(0, MAX_RAW_TEXT_CHARS)}`,
-      });
-    }
-
-    for (const att of validatedAttachments) {
-      parts.push({
-        inlineData: {
-          mimeType: att.mimeType,
-          data: att.base64Data,
-        },
-      });
-    }
-
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      const response = await ai.models.generateContent({
-        model: "gemini-3.6-flash",
-        contents: [{ role: "user", parts }],
-        config: {
-          thinkingConfig: { thinkingBudget: 0 },
-          responseMimeType: "application/json",
-          responseSchema: bookingImportResponseSchema,
-        },
-      });
-
-      if (!response.text) {
-        throw new HttpsError("internal", "Could not extract trip details.");
-      }
-
-      const raw = JSON.parse(response.text) as {
-        destination?: string;
-        startDate?: string;
-        endDate?: string;
-        travelerCount?: number;
-        legs?: TripLeg[];
-        notesSummary?: string;
-        detectedItems?: string[];
-      };
-
-      const cleanLegs: TripLeg[] = Array.isArray(raw.legs)
-        ? raw.legs
-            .filter((l) => l && typeof l.destination === "string" && l.destination.trim())
-            .map((l) => ({
-              destination: l.destination.trim(),
-              days: Math.max(1, Math.min(60, Math.round(Number(l.days) || 1))),
-              ...(isIsoDate(l.startDate) ? { startDate: l.startDate.trim() } : {}),
-              ...(isIsoDate(l.endDate) ? { endDate: l.endDate.trim() } : {}),
-            }))
-        : [];
-
-      const destination =
-        (typeof raw.destination === "string" && raw.destination.trim()) ||
-        cleanLegs.map((l) => l.destination).join(" & ");
-
-      if (!destination && cleanLegs.length === 0) {
-        throw new HttpsError(
-          "invalid-argument",
-          "We couldn't spot a travel destination or dates in that file. Try a flight/hotel confirmation PDF, screenshot, or email text."
-        );
-      }
-
-      return {
-        destination,
-        legs: cleanLegs,
-        startDate: isIsoDate(raw.startDate)
-          ? raw.startDate.trim()
-          : cleanLegs[0]?.startDate,
-        endDate: isIsoDate(raw.endDate)
-          ? raw.endDate.trim()
-          : cleanLegs[cleanLegs.length - 1]?.endDate,
-        travelerCount:
-          typeof raw.travelerCount === "number" && raw.travelerCount >= 1
-            ? Math.min(20, Math.round(raw.travelerCount))
-            : undefined,
-        notesSummary:
-          typeof raw.notesSummary === "string" ? raw.notesSummary.trim() : undefined,
-        detectedItems: Array.isArray(raw.detectedItems)
-          ? raw.detectedItems
-              .filter((s): s is string => typeof s === "string" && Boolean(s.trim()))
-              .slice(0, 6)
-          : [],
-      };
-    } catch (err: unknown) {
-      if (err instanceof HttpsError) throw err;
-      console.error("parseBookingImport error:", err);
-      throw new HttpsError(
-        "internal",
-        "Failed to read booking confirmation. Please try again."
-      );
-    }
+  if (rawText) {
+    parts.push({
+      text: `PASTED CONFIRMATION TEXT:\n${rawText.slice(0, MAX_RAW_TEXT_CHARS)}`,
+    });
   }
-);
+
+  for (const att of validatedAttachments) {
+    parts.push({
+      inlineData: {
+        mimeType: att.mimeType,
+        data: att.base64Data,
+      },
+    });
+  }
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3.6-flash",
+    contents: [{ role: "user", parts }],
+    config: {
+      thinkingConfig: { thinkingBudget: 0 },
+      responseMimeType: "application/json",
+      responseSchema: bookingImportResponseSchema,
+    },
+  });
+
+  if (!response.text) {
+    throw new HttpsError("internal", "Could not extract trip details.");
+  }
+
+  const raw = JSON.parse(response.text) as {
+    destination?: string;
+    startDate?: string;
+    endDate?: string;
+    travelerCount?: number;
+    legs?: TripLeg[];
+    notesSummary?: string;
+    detectedItems?: string[];
+  };
+
+  const cleanLegs: TripLeg[] = Array.isArray(raw.legs)
+    ? raw.legs
+        .filter((l) => l && typeof l.destination === "string" && l.destination.trim())
+        .map((l) => ({
+          destination: l.destination.trim(),
+          days: Math.max(1, Math.min(60, Math.round(Number(l.days) || 1))),
+          ...(isIsoDate(l.startDate) ? { startDate: l.startDate.trim() } : {}),
+          ...(isIsoDate(l.endDate) ? { endDate: l.endDate.trim() } : {}),
+        }))
+    : [];
+
+  const destination =
+    (typeof raw.destination === "string" && raw.destination.trim()) ||
+    cleanLegs.map((l) => l.destination).join(" & ");
+
+  if (!destination && cleanLegs.length === 0) {
+    throw new HttpsError(
+      "invalid-argument",
+      "We couldn't spot a travel destination or dates in that file. Try a flight/hotel confirmation PDF, screenshot, or email text."
+    );
+  }
+
+  return {
+    destination,
+    legs: cleanLegs,
+    startDate: isIsoDate(raw.startDate)
+      ? raw.startDate.trim()
+      : cleanLegs[0]?.startDate,
+    endDate: isIsoDate(raw.endDate)
+      ? raw.endDate.trim()
+      : cleanLegs[cleanLegs.length - 1]?.endDate,
+    travelerCount:
+      typeof raw.travelerCount === "number" && raw.travelerCount >= 1
+        ? Math.min(20, Math.round(raw.travelerCount))
+        : undefined,
+    notesSummary:
+      typeof raw.notesSummary === "string" ? raw.notesSummary.trim() : undefined,
+    detectedItems: Array.isArray(raw.detectedItems)
+      ? raw.detectedItems
+          .filter((s): s is string => typeof s === "string" && Boolean(s.trim()))
+          .slice(0, 6)
+      : [],
+  };
+}
 
 /**
  * Read-only live growth metrics endpoint for internal agents (growth-lead / chief-of-staff).
@@ -1433,36 +1492,53 @@ export const getGrowthMetrics = onRequest(
     const sinceWindow = nowMs - windowDays * dayMs;
 
     try {
-      const [usersCountSnap, sharedTotalSnap, recentSharedSnap, rateLimitsSnap] =
-        await Promise.all([
-          db.collection("users").count().get(),
-          db.collection("shared_trips").count().get(),
-          db
-            .collection("shared_trips")
-            .where("createdAt", ">=", sinceWindow)
-            .orderBy("createdAt", "desc")
-            .limit(200)
-            .get(),
-          db.collection("rate_limits").limit(500).get(),
-        ]);
+      const [
+        usersCountSnap,
+        sharedTotalSnap,
+        recentSharedSnap,
+        rateLimitsSnap,
+        linkedAccountsSnap,
+        feedbackCountSnap,
+      ] = await Promise.all([
+        db.collection("users").count().get(),
+        db.collection("shared_trips").count().get(),
+        db
+          .collection("shared_trips")
+          .where("createdAt", ">=", sinceWindow)
+          .orderBy("createdAt", "desc")
+          .limit(200)
+          .get(),
+        db.collection("rate_limits").limit(500).get(),
+        db.collection("whatsapp_links").count().get(),
+        db.collection("beta_feedback").count().get(),
+      ]);
 
       let shared24h = 0;
+      let headlessSharedWindow = 0;
+      let headlessPdfImportsWindow = 0;
       const recentSharedTrips: Array<{
         id: string;
         destination: string;
         createdAt: number;
+        source?: string;
         url: string;
       }> = [];
 
       recentSharedSnap.forEach((docSnap) => {
         const data = docSnap.data();
         const createdAt = typeof data.createdAt === "number" ? data.createdAt : 0;
+        const source = typeof data.source === "string" ? data.source : undefined;
         if (createdAt >= since24h) shared24h++;
+        if (source?.startsWith("headless_")) {
+          headlessSharedWindow++;
+          if (data.hasImportedBooking) headlessPdfImportsWindow++;
+        }
         if (recentSharedTrips.length < 10) {
           recentSharedTrips.push({
             id: docSnap.id,
             destination: String(data.formData?.destination || "Unknown"),
             createdAt,
+            ...(source ? { source } : {}),
             url: `https://tripgen.ai/trip/${docSnap.id}`,
           });
         }
@@ -1483,8 +1559,14 @@ export const getGrowthMetrics = onRequest(
 
       rateLimitsSnap.forEach((docSnap) => {
         const id = docSnap.id;
-        // Skip swap_ and import_ rate-limit docs; count itinerary generations only
-        if (id.startsWith("swap_") || id.startsWith("import_")) return;
+        // Skip swap_, import_, and headless_ rate-limit docs; count web itinerary generations separately
+        if (
+          id.startsWith("swap_") ||
+          id.startsWith("import_") ||
+          id.startsWith("headless_")
+        ) {
+          return;
+        }
         const dateKey = id.slice(-10);
         if (!validDayKeys.has(dateKey)) return;
 
@@ -1507,6 +1589,8 @@ export const getGrowthMetrics = onRequest(
         totals: {
           users: usersCountSnap.data().count,
           sharedTrips: sharedTotalSnap.data().count,
+          headlessLinkedAccounts: linkedAccountsSnap.data().count,
+          betaFeedbackCount: feedbackCountSnap.data().count,
         },
         last24h: {
           sharedTrips: shared24h,
@@ -1519,6 +1603,8 @@ export const getGrowthMetrics = onRequest(
           generations: genWindow,
           guestGenerations: guestGenWindow,
           userGenerations: userGenWindow,
+          headlessGenerations: headlessSharedWindow,
+          headlessPdfImports: headlessPdfImportsWindow,
         },
         recentSharedTrips,
       });
@@ -1528,5 +1614,19 @@ export const getGrowthMetrics = onRequest(
     }
   }
 );
+
+const whatsappHandlers = createWhatsAppHandlers({
+  db,
+  geminiApiKey,
+  googlePlacesApiKey,
+  getPlacesApiKey,
+  hashIdentifier,
+  getTodayUtcKey,
+  runItineraryGeneration,
+  extractBookingsFromPayload,
+});
+
+export const handleInboundWhatsApp = whatsappHandlers.handleInboundWhatsApp;
+export const linkHeadlessSender = whatsappHandlers.linkHeadlessSender;
 
 

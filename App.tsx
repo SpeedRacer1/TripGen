@@ -19,9 +19,10 @@ import {
 import { TripFormData, AdventureMode, GeneratedResponse, SavedTrip, UserSettings, User, JournalEntry, Journal, ActivityDetail, ActivityPeriod } from './types';
 import { generateItinerary, generateItineraryStream } from './services/geminiService';
 import { trackEvent } from './services/analyticsService';
-import { auth, db, isFirebaseConfigured } from './firebaseConfig';
+import { auth, db, functions, isFirebaseConfigured } from './firebaseConfig';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
+import { httpsCallable } from 'firebase/functions';
 import { 
   doc, 
   getDoc, 
@@ -115,9 +116,14 @@ const App: React.FC = () => {
   const [isGeneratingOption2, setIsGeneratingOption2] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
-  // Shared View State
+  // Shared & Headless View State
   const [isSharedView, setIsSharedView] = useState(isSampleSharedMode);
   const [showSharedArrival, setShowSharedArrival] = useState(isSampleSharedMode);
+  const [sharedTripSource, setSharedTripSource] = useState<string | null>(null);
+  const [sharedTripId, setSharedTripId] = useState<string | null>(null);
+  const [pendingClaimTripId, setPendingClaimTripId] = useState<string | null>(null);
+  const [pendingClaimToken, setPendingClaimToken] = useState<string | null>(null);
+  const [referralCode, setReferralCode] = useState<string | null>(null);
   
   const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER' | 'RESET'>('LOGIN');
   const [authInput, setAuthInput] = useState({ email: '', password: '' });
@@ -170,6 +176,16 @@ const App: React.FC = () => {
       const searchParams = new URLSearchParams(window.location.search);
       const hash = window.location.hash;
       const utmChannel = searchParams.get('utm_medium') || undefined;
+      const claimTokenParam = searchParams.get('ct') || null;
+
+      // Referral entry route: /i/{code}
+      const referralMatch = pathname.match(/^\/i\/([A-Za-z0-9_-]{4,32})\/?$/);
+      if (referralMatch && referralMatch[1]) {
+        const code = referralMatch[1].toUpperCase();
+        setReferralCode(code);
+        trackEvent('referral_link_opened', { channel: 'whatsapp_referral' });
+        return;
+      }
 
       const pathTripMatch = pathname.match(/^\/trip\/([A-Za-z0-9_-]{4,128})\/?$/);
       const tripId =
@@ -191,6 +207,9 @@ const App: React.FC = () => {
             const data = docSnap.data();
             setFormData(data.formData);
             setItinerary(data.response);
+            setSharedTripId(tripId);
+            setSharedTripSource(typeof data.source === 'string' ? data.source : null);
+            setPendingClaimToken(claimTokenParam);
             setIsSharedView(true);
             setShowSharedArrival(true);
             setActiveSavedTripId(null);
@@ -240,6 +259,75 @@ const App: React.FC = () => {
     checkSharedLink();
     return () => unsubscribe();
   }, []);
+
+  const executeClaimForUser = async (uid: string) => {
+    if (!itinerary || !isFirebaseConfigured) return;
+    const newId = sharedTripId || Date.now().toString();
+    const newTrip: SavedTrip = {
+      id: newId,
+      timestamp: Date.now(),
+      formData,
+      response: itinerary,
+    };
+    try {
+      await saveUserTrip(uid, newTrip);
+      setSavedTrips((prev) => [newTrip, ...prev.filter((t) => t.id !== newId)]);
+      setActiveSavedTripId(newId);
+      setIsSharedView(false);
+      setShowSharedArrival(false);
+      setPendingClaimTripId(null);
+      setView('HOME');
+
+      let linked = false;
+      if (pendingClaimToken) {
+        try {
+          const linkFn = httpsCallable<
+            { claimToken: string; tripId?: string },
+            { linked: boolean }
+          >(functions, 'linkHeadlessSender');
+          const res = await linkFn({
+            claimToken: pendingClaimToken,
+            tripId: sharedTripId || undefined,
+          });
+          linked = Boolean(res.data?.linked);
+        } catch (linkErr) {
+          console.warn('WhatsApp sender auto-link skipped:', linkErr);
+        } finally {
+          setPendingClaimToken(null);
+        }
+      }
+
+      trackEvent('headless_trip_claimed', {
+        source: sharedTripSource || 'headless_whatsapp',
+      });
+      showToast(
+        linked
+          ? 'Trip saved to My Trips — future WhatsApp trips will auto-sync!'
+          : 'Trip saved to My Trips.'
+      );
+    } catch (err) {
+      console.error('Claim trip failed:', err);
+      showToast('Could not save trip. Please try again.');
+    }
+  };
+
+  useEffect(() => {
+    if (pendingClaimTripId && currentUser && currentUser.uid !== 'sample-preview' && itinerary) {
+      void executeClaimForUser(currentUser.uid);
+    }
+  }, [pendingClaimTripId, currentUser]);
+
+  const handleClaimSharedTrip = () => {
+    if (!itinerary) return;
+    if (currentUser && currentUser.uid !== 'sample-preview') {
+      void executeClaimForUser(currentUser.uid);
+      return;
+    }
+    setPendingClaimTripId(sharedTripId || 'pending');
+    setShowSharedArrival(false);
+    setView('ACCOUNT');
+    showToast('Sign in to claim and edit this itinerary.');
+  };
 
   const loadUserData = async (uid: string) => {
     try {
@@ -951,13 +1039,15 @@ const App: React.FC = () => {
         )}
       </main>
 
-      {/* Shared View Recipient Arrival Postcard + Clone & Remix Dock */}
+      {/* Shared View Recipient Arrival Postcard + Clone & Remix / Claim Dock */}
       {view === 'HOME' && isSharedView && itinerary && (
         <SharedTripArrival
           formData={formData}
           itinerary={itinerary}
           showArrivalCard={showSharedArrival}
+          source={sharedTripSource}
           onOpenItinerary={() => setShowSharedArrival(false)}
+          onClaimTrip={handleClaimSharedTrip}
           onRemixTrip={() => {
             trackEvent('shared_trip_remixed');
             setShowSharedArrival(false);
@@ -975,6 +1065,53 @@ const App: React.FC = () => {
           }}
         />
       )}
+
+      {/* WhatsApp Referral Invitation Card (/i/{code}) */}
+      <EditorialModal
+        isOpen={Boolean(referralCode)}
+        onClose={() => {
+          setReferralCode(null);
+          window.history.replaceState({}, '', '/');
+        }}
+        kicker="WHATSAPP TRAVEL AGENT"
+        title="Plan your next trip by text"
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink-700 leading-relaxed">
+            You’ve been invited to try TripGen on WhatsApp. Message your destination and dates — or drop a flight or hotel PDF — and get back a map-grounded itinerary in seconds.
+          </p>
+          <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-4 space-y-1.5">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+              TRY SENDING
+            </p>
+            <p className="text-sm text-ink-900 font-medium">
+              “5 days in Kyoto &amp; Osaka in October, food and design, mid-range”
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-1">
+            <a
+              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`REF:${referralCode || ''} `)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[48px] px-5 py-3 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+            >
+              <span>Message TripGen on WhatsApp</span>
+              <ArrowRightIcon className="w-4 h-4" />
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setReferralCode(null);
+                window.history.replaceState({}, '', '/');
+              }}
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-paper-card hover:bg-cream-canvas text-ink-900 border border-leaf-rule font-sans font-semibold text-sm transition-colors"
+            >
+              Plan on Web Instead
+            </button>
+          </div>
+        </div>
+      </EditorialModal>
 
       {/* Mobile Floating Bottom Dock */}
       <nav
