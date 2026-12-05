@@ -338,74 +338,144 @@ const App: React.FC = () => {
     } catch (e) { console.error(e); }
   };
 
+  const formatAuthError = (error: any, fallback: string): string => {
+    const code = error?.code || '';
+    if (code === 'auth/unauthorized-domain') {
+      return 'Sign-in is not yet enabled for this domain. Please try again shortly or contact support.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Please choose a password with at least 6 characters.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists — try Sign In instead.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      return 'Email or password did not match. Double-check your details or reset your password.';
+    }
+    return error?.message ? String(error.message).replace('Firebase: ', '') : fallback;
+  };
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    auth
+      .getRedirectResult()
+      .then(async (result) => {
+        if (result?.user) {
+          await ensureUserProfile(result.user.uid, result.user.email);
+          trackEvent('auth_completed', {
+            method: 'google',
+            mode: result.additionalUserInfo?.isNewUser ? 'register' : 'login',
+          });
+          setView('HOME');
+        }
+      })
+      .catch((e: any) => {
+        console.error('Google Redirect Login Error:', e);
+        setAuthError(formatAuthError(e, 'Google Sign-in failed.'));
+      });
+  }, []);
+
   const handleLogin = async () => {
     setAuthError(null);
     setAuthSuccess(null);
-    if (!authInput.email || !authInput.password) { setAuthError("Fill all fields."); return; }
+    if (!authInput.email.trim() || !authInput.password) {
+      setAuthError('Please enter both your email address and password.');
+      return;
+    }
     setAuthLoading(true);
     try {
-      await auth.signInWithEmailAndPassword(authInput.email, authInput.password);
+      await auth.signInWithEmailAndPassword(authInput.email.trim(), authInput.password);
       trackEvent('auth_completed', { method: 'email', mode: 'login' });
       setView('HOME');
-    } catch (error: any) { 
-      console.error("Login Error:", error);
-      // Clean up Firebase error messages for display
-      const msg = error.message ? error.message.replace('Firebase: ', '') : "Login failed.";
-      setAuthError(msg); 
-    } finally { setAuthLoading(false); }
+    } catch (error: any) {
+      console.error('Login Error:', error);
+      setAuthError(formatAuthError(error, 'Login failed.'));
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const handleRegister = async () => {
     setAuthError(null);
     setAuthSuccess(null);
-    if (!authInput.email || !authInput.password) { setAuthError("Fill all fields."); return; }
+    if (!authInput.email.trim() || !authInput.password) {
+      setAuthError('Enter your email and a password (6+ characters) to create your account.');
+      return;
+    }
+    if (authInput.password.length < 6) {
+      setAuthError('Please choose a password with at least 6 characters.');
+      return;
+    }
     setAuthLoading(true);
     try {
-      const cred = await auth.createUserWithEmailAndPassword(authInput.email, authInput.password);
+      const cred = await auth.createUserWithEmailAndPassword(authInput.email.trim(), authInput.password);
       if (cred.user) {
         await ensureUserProfile(cred.user.uid, cred.user.email);
       }
       trackEvent('auth_completed', { method: 'email', mode: 'register' });
       setView('HOME');
-    } catch (error: any) { 
-      console.error("Register Error:", error);
-      const msg = error.message ? error.message.replace('Firebase: ', '') : "Registration failed.";
-      setAuthError(msg); 
-    } finally { setAuthLoading(false); }
+    } catch (error: any) {
+      console.error('Register Error:', error);
+      setAuthError(formatAuthError(error, 'Registration failed.'));
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const handleGoogleLogin = async () => {
-    setAuthLoading(true);
+    setAuthError(null);
     setAuthSuccess(null);
+    setAuthLoading(true);
+    const provider = new firebase.auth.GoogleAuthProvider();
     try {
-      const result = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-      if (!result.user) throw new Error("No user returned from Google login.");
+      const result = await auth.signInWithPopup(provider);
+      if (!result.user) throw new Error('No user returned from Google login.');
       await ensureUserProfile(result.user.uid, result.user.email);
       trackEvent('auth_completed', {
         method: 'google',
         mode: result.additionalUserInfo?.isNewUser ? 'register' : 'login',
       });
       setView('HOME');
-    } catch (e: any) { 
-        console.error("Google Login Error:", e);
-        const msg = e.message ? e.message.replace('Firebase: ', '') : "Google Sign-in failed.";
-        setAuthError(msg); 
-    } finally { setAuthLoading(false); }
+    } catch (e: any) {
+      const code = e?.code || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await auth.signInWithRedirect(provider);
+          return;
+        } catch (redirectErr: any) {
+          console.error('Google Redirect Fallback Error:', redirectErr);
+          setAuthError(formatAuthError(redirectErr, 'Google Sign-in failed.'));
+        }
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Google sign-in window was closed before finishing. Try again whenever you are ready.');
+      } else {
+        console.error('Google Login Error:', e);
+        setAuthError(formatAuthError(e, 'Google Sign-in failed.'));
+      }
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const handleForgotPassword = async () => {
     setAuthError(null);
     setAuthSuccess(null);
-    if (!authInput.email) {
-      setAuthError("Please enter your email address first.");
+    if (!authInput.email.trim()) {
+      setAuthError('Please enter your email address first.');
       return;
     }
     setAuthLoading(true);
     try {
-      await auth.sendPasswordResetEmail(authInput.email);
-      setAuthSuccess("Password reset email sent! Check your inbox.");
+      await auth.sendPasswordResetEmail(authInput.email.trim());
+      setAuthSuccess('Password reset email sent! Check your inbox.');
     } catch (e: any) {
-      setAuthError("Failed to send reset email: " + e.message);
+      setAuthError(formatAuthError(e, 'Failed to send reset email.'));
     } finally {
       setAuthLoading(false);
     }
@@ -867,19 +937,71 @@ const App: React.FC = () => {
           isSharedFloatingBarVisible ? 'pb-44 md:pb-24' : 'pb-28 md:pb-16'
         }`}
       >
-        {error && (
-          <div className="bg-persimmon-soft border border-persimmon/30 text-ink-900 px-5 py-4 rounded-2xl mb-6 text-sm flex items-center justify-between gap-3">
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              aria-label="Dismiss error"
-              className="text-xs font-mono uppercase text-persimmon font-semibold"
+        {error && (() => {
+          const isGuestLimit = /guest|sign in/i.test(error);
+          return (
+            <div
+              role="alert"
+              className="bg-paper-card border border-leaf-rule shadow-[0_14px_34px_-22px_rgba(16,26,18,0.18)] rounded-3xl mb-6 overflow-hidden animate-fade-in-up"
             >
-              Dismiss
-            </button>
-          </div>
-        )}
+              <div
+                className={`px-5 py-2.5 flex items-center justify-between gap-3 ${
+                  isGuestLimit
+                    ? 'bg-matcha-deep text-white'
+                    : 'bg-cream-canvas border-b border-dashed border-leaf-rule text-ink-900'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isGuestLimit ? 'bg-acid-mint' : 'bg-persimmon'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${
+                      isGuestLimit ? 'text-acid-mint' : 'text-persimmon'
+                    }`}
+                  >
+                    {isGuestLimit ? 'PASSPORT CHECK · FREE ACCOUNT' : 'QUICK DETOUR'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss notice"
+                  className={`min-h-[44px] px-3 rounded-full font-mono text-[10px] uppercase tracking-wider font-semibold transition-colors ${
+                    isGuestLimit
+                      ? 'text-white/80 hover:text-white'
+                      : 'text-ink-muted hover:text-ink-900'
+                  }`}
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-ink-900">
+                    {isGuestLimit ? 'Ready for your own Travel Passport?' : 'We hit a small bump in the road'}
+                  </p>
+                  <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">{error}</p>
+                </div>
+                {isGuestLimit && !currentUser && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setView('ACCOUNT');
+                    }}
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-persimmon hover:bg-persimmon-hover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm shrink-0 self-start sm:self-center"
+                  >
+                    Sign In Free
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {view === 'HOME' && (
           !itinerary ? (

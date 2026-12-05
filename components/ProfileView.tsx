@@ -30,6 +30,10 @@ interface ProfileViewProps {
 }
 
 const TASTE_CHIPS = [
+  'Vegetarian',
+  'Vegan',
+  'Gluten-Free',
+  'Halal',
   'Specialty coffee',
   'Boutique hotels',
   'Scenic rail',
@@ -212,7 +216,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <input
                   id="profile-password"
                   type="password"
-                  placeholder="Enter password"
+                  placeholder="Enter password (6+ characters for new accounts)"
                   aria-label="Password"
                   className="w-full min-h-[48px] bg-cream-canvas border border-leaf-rule focus:border-matcha-deep focus:bg-paper-card px-4 py-3 rounded-2xl text-sm text-ink-900 placeholder:text-ink-muted/75 outline-none transition-colors"
                   value={authInput.password}
@@ -229,7 +233,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   disabled={authLoading}
                   className="flex-1 min-h-[48px] bg-persimmon hover:bg-persimmon-hover text-white py-3 rounded-full font-semibold text-sm transition-colors shadow-sm disabled:opacity-50"
                 >
-                  Sign In
+                  {authLoading ? 'Signing in...' : 'Sign In'}
                 </motion.button>
                 <button
                   type="button"
@@ -237,7 +241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   disabled={authLoading}
                   className="flex-1 min-h-[48px] bg-cream-canvas border border-leaf-rule hover:border-matcha-deep text-ink-900 py-3 rounded-full font-semibold text-sm transition-colors disabled:opacity-50"
                 >
-                  Create Account
+                  {authLoading ? 'Please wait...' : 'Create Account'}
                 </button>
               </div>
 
