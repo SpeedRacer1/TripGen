@@ -292,6 +292,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [showRefineModal, setShowRefineModal] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
   const [refineText, setRefineText] = useState('');
 
   // Unified Day Selection (0..N-1 = Focused Day, null = All Days overview + full trip map)
@@ -946,56 +947,85 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               </div>
 
               {/* Compact Segmented Action Bar */}
-              <div
-                data-testid="itinerary-actions"
-                data-streaming={isStreaming ? 'true' : 'false'}
-                className="inline-flex items-center self-start rounded-full bg-cream-canvas border border-leaf-rule p-1 gap-0.5 shrink-0"
-              >
-                <ActionButton
-                  disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Refine itinerary'}
-                  icon={
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+              <div className="relative self-start shrink-0">
+                <div
+                  data-testid="itinerary-actions"
+                  data-streaming={isStreaming ? 'true' : 'false'}
+                  className="inline-flex items-center rounded-full bg-cream-canvas border border-leaf-rule p-1 gap-0.5"
+                >
+                  <ActionButton
+                    active={isSaved}
+                    disabled={isStreaming}
+                    title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
+                    icon={
+                      <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                      </svg>
+                    }
+                    label={isSaved ? 'Saved' : 'Save'}
+                    onClick={onSave}
+                  />
+                  <ActionButton
+                    disabled={isStreaming}
+                    title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
+                    icon={
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                      </svg>
+                    }
+                    label="Share"
+                    onClick={() => {
+                      setShowMoreActions(false);
+                      setShowShareModal(true);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={isStreaming}
+                    onClick={() => setShowMoreActions((v) => !v)}
+                    aria-label="More itinerary actions"
+                    aria-expanded={showMoreActions}
+                    title="Refine or export itinerary"
+                    className="min-w-[44px] min-h-[44px] px-3 rounded-full text-ink-700 hover:text-ink-900 hover:bg-paper-card flex items-center justify-center transition-colors disabled:opacity-40"
+                  >
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="5" cy="12" r="1.75" />
+                      <circle cx="12" cy="12" r="1.75" />
+                      <circle cx="19" cy="12" r="1.75" />
                     </svg>
-                  }
-                  label="Refine"
-                  onClick={() => setShowRefineModal(true)}
-                />
-                <ActionButton
-                  disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
-                  icon={
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                    </svg>
-                  }
-                  label="Share"
-                  onClick={() => setShowShareModal(true)}
-                />
-                <ActionButton
-                  active={isSaved}
-                  disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
-                  icon={
-                    <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                    </svg>
-                  }
-                  label={isSaved ? 'Saved' : 'Save'}
-                  onClick={onSave}
-                />
-                <ActionButton
-                  disabled={isStreaming}
-                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Export to Excel'}
-                  icon={
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                  }
-                  label="Export"
-                  onClick={handleExportExcel}
-                />
+                  </button>
+                </div>
+
+                {showMoreActions && !isStreaming && (
+                  <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-paper-card border border-leaf-rule shadow-[0_14px_34px_-16px_rgba(16,26,18,0.24)] p-1.5 z-30 animate-fade-in">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreActions(false);
+                        setShowRefineModal(true);
+                      }}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
+                    >
+                      <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                      </svg>
+                      <span>Refine Itinerary</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreActions(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
+                    >
+                      <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      <span>Export Excel</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -312,6 +312,46 @@ export const SavedTripsView: React.FC<SavedTripsViewProps> = ({
   onPlanNew,
   onSignIn,
 }) => {
+  if (!currentUser) {
+    return (
+      <div className="max-w-lg mx-auto my-8 bg-paper-card rounded-3xl border border-leaf-rule overflow-hidden shadow-[0_14px_34px_-22px_rgba(16,26,18,0.16)] animate-fade-in-up">
+        <div className="bg-matcha-deep text-white px-6 py-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-acid-mint">
+              MY TRIPS
+            </span>
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-wider text-white/80">
+            SIGN IN
+          </span>
+        </div>
+        <div className="p-8 sm:p-10 text-center">
+          <div className="w-14 h-14 bg-acid-mint text-matcha-deep border border-leaf-rule rounded-2xl flex items-center justify-center mx-auto mb-5">
+            <LockIcon className="w-6 h-6" />
+          </div>
+          <h2
+            data-testid="saved-trips-locked"
+            className="text-2xl font-sans font-semibold tracking-tight text-ink-900 mb-2"
+          >
+            Your Saved Trips
+          </h2>
+          <p className="text-ink-700 text-sm mb-7 leading-relaxed max-w-sm mx-auto">
+            Sign in to save itineraries, revisit past trips, and pick up right where you left off.
+          </p>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="min-h-[48px] px-6 py-3 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-semibold text-sm inline-flex items-center gap-2 shadow-sm transition-colors"
+          >
+            <span>Sign In or Create Account</span>
+            <ArrowRightIcon className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-leaf-rule pb-5 mb-7">
@@ -329,26 +369,7 @@ export const SavedTripsView: React.FC<SavedTripsViewProps> = ({
         </MagneticCTA>
       </div>
 
-      {!currentUser ? (
-        <div className="bg-paper-card p-8 sm:p-12 rounded-3xl border border-leaf-rule text-center max-w-lg mx-auto">
-          <div className="w-14 h-14 bg-acid-mint text-matcha-deep rounded-2xl flex items-center justify-center mx-auto mb-5">
-            <LockIcon className="w-6 h-6" />
-          </div>
-          <h3
-            data-testid="saved-trips-locked"
-            className="font-sans font-semibold text-2xl tracking-tight text-ink-900 mb-2"
-          >
-            Your Boarding Passes
-          </h3>
-          <p className="font-sans text-ink-700 text-sm mb-7 leading-relaxed max-w-sm mx-auto">
-            Sign in to save itineraries, revisit past trips, and pick up right where you left off.
-          </p>
-          <MagneticCTA variant="ink" size="md" onClick={onSignIn}>
-            Sign In or Create Account
-            <ArrowRightIcon className="w-4 h-4" />
-          </MagneticCTA>
-        </div>
-      ) : savedTrips.length === 0 ? (
+      {savedTrips.length === 0 ? (
         <div className="bg-paper-card p-10 rounded-3xl border border-leaf-rule text-center">
           <p className="font-sans font-semibold text-xl tracking-tight text-ink-900 mb-2">
             No boarding passes yet

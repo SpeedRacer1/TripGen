@@ -76,9 +76,18 @@ interface ParseBookingImportRequest {
   rawText?: string;
 }
 
+interface TravelerAgeGroups {
+  adults: number;
+  seniors: number;
+  teens: number;
+  kids: number;
+  toddlers: number;
+}
+
 interface TravelerInfo {
   count: number;
   ages: string;
+  ageGroups?: TravelerAgeGroups;
 }
 
 export interface TripFormData {
@@ -86,6 +95,8 @@ export interface TripFormData {
   legs?: TripLeg[];
   startDate: string;
   endDate: string;
+  arrivalTime?: "Morning" | "Afternoon" | "Evening";
+  departureTime?: "Morning" | "Afternoon" | "Evening";
   travelers: TravelerInfo;
   mode: string;
   pace?: string;
@@ -348,7 +359,9 @@ Use warm, magazine-grade editorial travel copy tailored strictly to the traveler
 Trip Details:
 - Destination / Route: ${destination} (if multiple cities or a region are listed, plan a logical geographic progression and specify exact station-to-station or airport-to-airport inter-city transport with carrier/line and duration in mainTransport on transition days)
 - Dates: ${formData.startDate} to ${formData.endDate}${expectedDaysLine}
-- Travelers: ${formData.travelers?.count ?? 1} person(s), Ages: ${formData.travelers?.ages ?? "25"}
+- Day 1 Arrival Window: ${formData.arrivalTime || "Morning"}
+- Final Day Departure Window: ${formData.departureTime || "Evening"}
+- Travelers: ${formData.travelers?.count ?? 1} person(s), Ages / Breakdown: ${formData.travelers?.ages ?? "Adults (18–64)"}
 - Travel Style / Mode: ${mode}
 - Travel Pace: ${getPaceGuidance(pace)}
 - Budget Tier: ${getBudgetGuidance(budget)}
@@ -356,17 +369,26 @@ Trip Details:
 ${legsSection}
 
 CRITICAL REQUIREMENTS:
-1. Split EACH day into Morning, Afternoon, and Evening activities. Do not leave time slots empty, do not skip any date between ${formData.startDate} and ${formData.endDate}, and follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
+1. Split EACH full day into Morning, Afternoon, and Evening activities without skipping any date between ${formData.startDate} and ${formData.endDate}. RESPECT ARRIVAL & DEPARTURE WINDOWS:
+   - If Day 1 Arrival Window is "Afternoon", leave Day 1 "morning" as an empty array [] and start activities in the Afternoon.
+   - If Day 1 Arrival Window is "Evening", leave Day 1 "morning" and "afternoon" as empty arrays [] and schedule only a relaxed Evening check-in stroll / dinner.
+   - If Final Day Departure Window is "Morning", schedule only a light Morning breakfast/transfer and leave "afternoon" and "evening" as empty arrays [].
+   - If Final Day Departure Window is "Afternoon", leave Final Day "evening" as an empty array [].
+   Follow the requested Travel Style (${mode}), Travel Pace, and Budget Tier strictly.
 2. ONE SPECIFIC VENUE PER ACTIVITY: Use a single, real, searchable landmark, museum, park, neighborhood, or restaurant name in "title" (e.g., "Blue Lagoon" or "Clube de Fado") and the neighborhood + city in "location". NEVER combine two different venues or transit + attraction into a single activity title (no "X & Y" compound titles).
 3. MUST-SEE ANCHOR COVERAGE & TRAVEL NOTES FULFILLMENT: For Option 1 (unless Travel Notes explicitly request off-the-beaten-path only), anchor the itinerary on the destination's iconic flagship landmarks proportional to trip length (e.g., Shibuya Crossing, Senso-ji, and Meiji Shrine in Tokyo; Fushimi Inari and Kiyomizu-dera in Kyoto; Statue of Liberty, 9/11 Memorial, Central Park, and Broadway/Times Square in NYC). Explicitly fulfill EVERY concrete request in Travel Notes (such as specific museums, university tours, Broadway shows, Pokémon/anime spots, sumo, or dietary/accessibility needs).
 4. PER-STOP ESTIMATED DURATION, REALISTIC TIME BUDGETS & CATEGORY VARIETY: For EVERY activity, include a concise, realistic "estimatedDuration" (e.g., "45 min", "1.5 hours", "2–3 hours", "3–4 hours") so travelers know how long to spend before heading to the next stop. Ensure combined activity durations + transit realistically fit inside Morning (3–4 hrs), Afternoon (4–5 hrs), and Evening (3–4 hrs). Heavy half-day anchors (3–5 hr ferry/island tours, major museums, Broadway shows, campus tours, theme parks) should take their full slot—never stack impossible combinations in one day even on Packed pace. Never schedule two major art/history museums on the same day, and cap paid observation decks at 1–2 per trip (never 2 on the same day).
 5. STATION-TO-STATION INTER-CITY TRANSIT: Whenever the route changes cities (via legs or multi-city destination), "mainTransport" on the transition day MUST name the exact origin station/airport, destination station/airport, line/train/carrier, and travel duration (e.g., "Tokaido Shinkansen from Tokyo Station or Shinagawa Station to Kyoto Station, ~2h 15m" or "High-speed Frecciarossa train from Roma Termini to Firenze Santa Maria Novella, ~1h 35m").
-6. LOCAL CULTURAL, OPENING-HOURS & FAMILY REALISM:
+6. LOCAL CULTURAL, OPENING-HOURS & AGE-COHORT CALIBRATION:
+   - Actively tailor venues, walking intensity, and evening energy to the traveler ages:
+     * Seniors (65+): Prioritize step-free/low-gradient routing, seated cultural experiences, scenic drives/cruises/rail, comfortable transit over long hikes, earlier dinners, and afternoon rest buffers; avoid late-night clubbing or strenuous climbs unless explicitly requested.
+     * Young Adults (18–30): Lean into energetic neighborhoods, lively dining, rooftop/speakeasy/nightlife options, trendy food halls, and active exploration.
+     * Large Multi-Generational Groups (6+): Favor spacious, reservable group-friendly restaurants, flexible open-air anchors, and private/charter transit tips in travelTips.
    - Respect real-world opening and closing hours: never schedule daytime-only parks, wildlife/monkey parks, temples that close at dusk, or morning markets in the Evening slot. Keep Day 1 arrival airport consistent between mainTransport and Day 1 activities (e.g., do not pair Narita Express with a Haneda Airport stop).
    - Respect local dining hours: do NOT schedule early 5:30–7:00 PM sit-down dinners or tapas in late-dining cultures (Spain, Italy, Argentina, Greece, etc., where kitchens open at 8:00 PM+). When traveling with toddlers/young children in late-dining countries, explicitly note local dinner hours and suggest bakeries, markets, cafés, or apartment/hotel meals for early dinners.
    - For toddlers/young kids, avoid tiny crowded tourist-ringed plazas or crowded exterior-only shopping boulevards as multi-hour stops; favor car-free/open spaces, parks, beaches, and interactive museums.
    - For family or long-haul trips, keep Day 1 arrival flexible (unscheduled neighborhood stroll, quiet terrace, nap/jet-lag buffer) instead of rigid back-to-back afternoon blocks.
-   - When traveling with toddlers, strollers, or mobility needs, include specific step-free/stroller transit caveats (e.g., non-adapted metro stations) in travelTips.
+   - When traveling with toddlers, strollers, seniors, or mobility needs, include specific step-free/stroller transit caveats (e.g., non-adapted metro stations) in travelTips.
 7. TIGHT NEIGHBORHOOD CLUSTERING: Cluster each day's Morning, Afternoon, and Evening stops within the same or adjacent neighborhoods so consecutive stops are a short walk or quick transit ride apart. Avoid cross-city zig-zagging or unnecessary distant day trips unless explicitly requested.
 8. ZERO DUPLICATES: Never repeat the same venue, landmark, or restaurant across different days.
 9. Provide accurate Latitude and Longitude (numbers) for EVERY activity.

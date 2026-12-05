@@ -39,9 +39,20 @@ export interface BookingImportResult {
   detectedItems?: string[];
 }
 
+export type DayTimeWindow = "Morning" | "Afternoon" | "Evening";
+
+export interface TravelerAgeGroups {
+  adults: number;
+  seniors: number;
+  teens: number;
+  kids: number;
+  toddlers: number;
+}
+
 export interface TravelerInfo {
   count: number;
   ages: string;
+  ageGroups?: TravelerAgeGroups;
 }
 
 export interface TripFormData {
@@ -49,6 +60,8 @@ export interface TripFormData {
   legs?: TripLeg[];
   startDate: string;
   endDate: string;
+  arrivalTime?: DayTimeWindow;
+  departureTime?: DayTimeWindow;
   travelers: TravelerInfo;
   mode: AdventureMode;
   pace?: TripPace;

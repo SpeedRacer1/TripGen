@@ -131,11 +131,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Page Header */}
       <div className="border-b border-leaf-rule pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-matcha-deep font-semibold">
-            MEMBER PROFILE
-          </p>
-          <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900 mt-1">
-            Traveler Passport
+          <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900">
+            {currentUser ? 'Traveler Passport' : 'Profile'}
           </h2>
         </div>
 
@@ -157,11 +154,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-acid-mint truncate">
-              {currentUser ? 'TRIPGEN · ED. 01' : 'TRIPGEN · SIGN IN'}
+              {currentUser ? 'PASSPORT' : 'SIGN IN'}
             </span>
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
-            {passportCode}
+            {currentUser ? passportCode : 'FREE ACCOUNT'}
           </span>
         </div>
 
@@ -169,10 +166,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="p-6 sm:p-8 space-y-5">
             <div className="space-y-1">
               <h3 className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-900">
-                Sign in to sync your trips &amp; journal
+                Sync your trips &amp; journal
               </h3>
               <p className="text-xs sm:text-sm text-ink-700">
-                Collect destination stamps, pin travel memories, and carry your travel tastes across every trip.
+                Save itineraries, pin travel memories, and carry your dietary &amp; travel tastes into every trip.
               </p>
             </div>
 

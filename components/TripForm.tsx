@@ -439,46 +439,93 @@ export const TripForm: React.FC<TripFormProps> = ({
     }
   };
 
-  const handleTravelerCount = (delta: number) => {
-    const newCount = Math.max(1, Math.min(20, formData.travelers.count + delta));
-    const currentAges = formData.travelers.ages
+  const DAY_TIME_WINDOWS: Array<'Morning' | 'Afternoon' | 'Evening'> = ['Morning', 'Afternoon', 'Evening'];
+
+  const AGE_GROUP_META: Array<{
+    key: 'adults' | 'seniors' | 'teens' | 'kids' | 'toddlers';
+    label: string;
+    hint: string;
+  }> = [
+    { key: 'adults', label: 'Adults', hint: '18–64' },
+    { key: 'seniors', label: 'Seniors', hint: '65+' },
+    { key: 'teens', label: 'Teens', hint: '13–17' },
+    { key: 'kids', label: 'Kids', hint: '4–12' },
+    { key: 'toddlers', label: 'Toddlers', hint: '0–3' },
+  ];
+
+  const deriveAgeGroups = () => {
+    if (formData.travelers.ageGroups) return formData.travelers.ageGroups;
+    const parsed = formData.travelers.ages
       .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const newAges =
-      newCount > currentAges.length
-        ? [...currentAges, ...Array(newCount - currentAges.length).fill('25')]
-        : currentAges.slice(0, newCount);
-
-    const agesJoined = newAges.join(', ');
-    setFormData((prev) => ({
-      ...prev,
-      travelers: { count: newCount, ages: agesJoined },
-      mode: inferAdventureMode(newCount, agesJoined),
-    }));
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    if (parsed.length === 0) {
+      return { adults: Math.max(1, formData.travelers.count || 1), seniors: 0, teens: 0, kids: 0, toddlers: 0 };
+    }
+    const groups = { adults: 0, seniors: 0, teens: 0, kids: 0, toddlers: 0 };
+    for (const age of parsed) {
+      if (age >= 65) groups.seniors += 1;
+      else if (age >= 18) groups.adults += 1;
+      else if (age >= 13) groups.teens += 1;
+      else if (age >= 4) groups.kids += 1;
+      else groups.toddlers += 1;
+    }
+    return groups;
   };
 
-  const handleAgeChange = (index: number, age: string) => {
-    const currentAges = formData.travelers.ages.split(',').map((s) => s.trim());
-    while (currentAges.length < formData.travelers.count) currentAges.push('25');
-    currentAges[index] = age;
-    const agesJoined = currentAges.join(', ');
-    setFormData((prev) => ({
-      ...prev,
-      travelers: { ...prev.travelers, ages: agesJoined },
-      mode: inferAdventureMode(prev.travelers.count, agesJoined),
-    }));
+  const ageGroups = deriveAgeGroups();
+
+  const formatAgeGroupsSummary = (g: typeof ageGroups): string => {
+    const parts: string[] = [];
+    if (g.adults > 0) parts.push(`${g.adults} Adult${g.adults > 1 ? 's' : ''} (18–64)`);
+    if (g.seniors > 0) parts.push(`${g.seniors} Senior${g.seniors > 1 ? 's' : ''} (65+)`);
+    if (g.teens > 0) parts.push(`${g.teens} Teen${g.teens > 1 ? 's' : ''} (13–17)`);
+    if (g.kids > 0) parts.push(`${g.kids} Kid${g.kids > 1 ? 's' : ''} (4–12)`);
+    if (g.toddlers > 0) parts.push(`${g.toddlers} Toddler${g.toddlers > 1 ? 's' : ''} (0–3)`);
+    return parts.join(', ') || '1 Adult (18–64)';
   };
 
-  const ageOptions = Array.from({ length: 100 }, (_, i) => i + 1);
-  const currentAgesArray = formData.travelers.ages
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const handleAgeGroupDelta = (
+    key: 'adults' | 'seniors' | 'teens' | 'kids' | 'toddlers',
+    delta: number
+  ) => {
+    const current = deriveAgeGroups();
+    const total = current.adults + current.seniors + current.teens + current.kids + current.toddlers;
+    if (delta > 0 && total >= 20) return;
+    if (delta < 0 && (current[key] <= 0 || total <= 1)) return;
+
+    const next = { ...current, [key]: Math.max(0, current[key] + delta) };
+    const nextTotal = next.adults + next.seniors + next.teens + next.kids + next.toddlers;
+    const summary = formatAgeGroupsSummary(next);
+    const hasKids = next.kids > 0 || next.toddlers > 0 || next.teens > 0;
+    const nextMode =
+      nextTotal === 1
+        ? AdventureMode.SOLO
+        : hasKids
+        ? AdventureMode.FAMILY
+        : AdventureMode.MIXED;
+
+    setFormData((prev) => ({
+      ...prev,
+      travelers: { count: nextTotal, ages: summary, ageGroups: next },
+      mode: nextMode,
+    }));
+  };
 
   const prefersReduced = useReducedMotion();
   const [showNotes, setShowNotes] = useState<boolean>(() => Boolean(formData.preferences?.trim()));
+  const [showFlightTiming, setShowFlightTiming] = useState<boolean>(false);
+  const [showTravelersPopover, setShowTravelersPopover] = useState<boolean>(false);
+
+  const travelersCompactLabel = (() => {
+    const parts: string[] = [];
+    if (ageGroups.adults > 0) parts.push(`${ageGroups.adults} Adult${ageGroups.adults > 1 ? 's' : ''}`);
+    if (ageGroups.seniors > 0) parts.push(`${ageGroups.seniors} Senior${ageGroups.seniors > 1 ? 's' : ''}`);
+    if (ageGroups.teens > 0) parts.push(`${ageGroups.teens} Teen${ageGroups.teens > 1 ? 's' : ''}`);
+    if (ageGroups.kids > 0) parts.push(`${ageGroups.kids} Kid${ageGroups.kids > 1 ? 's' : ''}`);
+    if (ageGroups.toddlers > 0) parts.push(`${ageGroups.toddlers} Toddler${ageGroups.toddlers > 1 ? 's' : ''}`);
+    return parts.join(', ') || '1 Adult';
+  })();
 
   const routeOrigin = isMultiCity
     ? {
@@ -814,6 +861,107 @@ export const TripForm: React.FC<TripFormProps> = ({
               />
             </div>
 
+            {/* Compact Flight Timing Pill + Popover (Option A) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowFlightTiming((v) => !v);
+                    setShowTravelersPopover(false);
+                  }}
+                  aria-expanded={showFlightTiming}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                    showFlightTiming || formData.arrivalTime || formData.departureTime
+                      ? 'bg-matcha-inset border-matcha-deep/40 text-matcha-deep'
+                      : 'bg-cream-canvas border-leaf-rule text-ink-700 hover:border-matcha-deep'
+                  }`}
+                >
+                  <span aria-hidden="true">✈</span>
+                  <span>
+                    Arrive {formData.arrivalTime || 'Morning'} · Depart {formData.departureTime || 'Evening'}
+                  </span>
+                  <span className="text-[10px] opacity-70" aria-hidden="true">
+                    {showFlightTiming ? '▴' : '▾'}
+                  </span>
+                </button>
+              </div>
+
+              {showFlightTiming && (
+                <div className="rounded-2xl bg-paper-card border border-matcha-deep/30 p-4 shadow-[0_14px_30px_-18px_rgba(16,26,18,0.22)] space-y-3 animate-fade-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-dashed border-leaf-rule">
+                    <div>
+                      <p className="text-xs font-semibold text-ink-900">Day 1 Arrival</p>
+                      <p className="text-[11px] text-ink-muted">Shapes how full Day 1 is</p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Day 1 arrival time window"
+                      className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
+                    >
+                      {DAY_TIME_WINDOWS.map((win) => {
+                        const active = (formData.arrivalTime || 'Morning') === win;
+                        return (
+                          <button
+                            key={win}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => handleChange('arrivalTime', win)}
+                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
+                            }`}
+                          >
+                            {win}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-ink-900">Final Day Departure</p>
+                      <p className="text-[11px] text-ink-muted">Shapes how full your last day is</p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Final day departure time window"
+                      className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
+                    >
+                      {DAY_TIME_WINDOWS.map((win) => {
+                        const active = (formData.departureTime || 'Evening') === win;
+                        return (
+                          <button
+                            key={win}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => handleChange('departureTime', win)}
+                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
+                            }`}
+                          >
+                            {win}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowFlightTiming(false)}
+                      className="min-h-[44px] px-4 rounded-full bg-matcha-deep text-white text-xs font-semibold"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Rhythm & Budget (Spring-Gliding Leica Dials) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
@@ -898,64 +1046,30 @@ export const TripForm: React.FC<TripFormProps> = ({
               </div>
             </div>
 
-            {/* Travelers + Ages + Collapsible Travel Notes Trigger */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-              <div className="flex items-center gap-3">
-                <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                  Travelers
-                </label>
-                <div className="flex items-center gap-1.5 bg-matcha-inset rounded-full p-0.5 border border-leaf-rule">
-                  <button
-                    type="button"
-                    onClick={() => handleTravelerCount(-1)}
-                    aria-label="Decrease travelers"
-                    className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card text-ink-900 flex items-center justify-center hover:bg-matcha-deep hover:text-white transition-colors font-semibold text-base"
-                  >
-                    −
-                  </button>
-                  <span className="w-7 text-center font-mono font-semibold text-ink-900 text-sm">
-                    {formData.travelers.count}
+            {/* Travelers Pill + Hotel-Style Popover & Travel Notes Trigger (Option A) */}
+            <div className="space-y-2 pt-0.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTravelersPopover((v) => !v);
+                    setShowFlightTiming(false);
+                  }}
+                  aria-expanded={showTravelersPopover}
+                  className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                    showTravelersPopover
+                      ? 'bg-matcha-inset border-matcha-deep text-matcha-deep'
+                      : 'bg-paper-card border-leaf-rule text-ink-900 hover:border-matcha-deep'
+                  }`}
+                >
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
+                    Travelers
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleTravelerCount(1)}
-                    aria-label="Increase travelers"
-                    className="min-w-[44px] min-h-[44px] rounded-full bg-paper-card text-ink-900 flex items-center justify-center hover:bg-matcha-deep hover:text-white transition-colors font-semibold text-base"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                {formData.travelers.count > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                      Ages
-                    </span>
-                    {Array.from({ length: formData.travelers.count }).map((_, idx) => (
-                      <div key={idx} className="relative">
-                        <select
-                          value={currentAgesArray[idx] || '25'}
-                          onChange={(e) => handleAgeChange(idx, e.target.value)}
-                          aria-label={`Traveler ${idx + 1} age`}
-                          className="appearance-none min-h-[44px] bg-cream-canvas border border-leaf-rule text-ink-900 font-mono text-sm font-semibold py-2 pl-3 pr-7 rounded-xl focus:outline-none focus:border-matcha-deep focus:bg-white cursor-pointer transition-colors"
-                        >
-                          {ageOptions.map((age) => (
-                            <option key={age} value={age}>
-                              {age}
-                            </option>
-                          ))}
-                        </select>
-                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-ink-muted">
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                          </svg>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                  <span className="text-ink-900">{travelersCompactLabel}</span>
+                  <span className="text-[10px] text-ink-muted" aria-hidden="true">
+                    {showTravelersPopover ? '▴' : '▾'}
+                  </span>
+                </button>
 
                 {!showNotes && (
                   <button
@@ -967,6 +1081,57 @@ export const TripForm: React.FC<TripFormProps> = ({
                   </button>
                 )}
               </div>
+
+              {showTravelersPopover && (
+                <div className="rounded-2xl bg-paper-card border border-matcha-deep/30 p-4 shadow-[0_14px_30px_-18px_rgba(16,26,18,0.22)] divide-y divide-dashed divide-leaf-rule animate-fade-in">
+                  {AGE_GROUP_META.map(({ key, label, hint }) => {
+                    const count = ageGroups[key];
+                    return (
+                      <div key={key} className="py-2.5 first:pt-0 last:pb-2 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-ink-900">{label}</p>
+                          <p className="font-mono text-[11px] text-ink-muted">Ages {hint}</p>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleAgeGroupDelta(key, -1)}
+                            disabled={count === 0 || formData.travelers.count <= 1}
+                            aria-label={`Decrease ${label}`}
+                            className="min-w-[44px] min-h-[44px] rounded-full bg-matcha-inset border border-leaf-rule text-ink-900 flex items-center justify-center hover:bg-matcha-deep hover:text-white transition-colors font-semibold text-base disabled:opacity-35 disabled:hover:bg-matcha-inset disabled:hover:text-ink-900"
+                          >
+                            −
+                          </button>
+                          <span className="font-mono text-sm font-semibold text-ink-900 text-center min-w-[20px]">
+                            {count}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAgeGroupDelta(key, 1)}
+                            disabled={formData.travelers.count >= 20}
+                            aria-label={`Increase ${label}`}
+                            className="min-w-[44px] min-h-[44px] rounded-full bg-matcha-inset border border-leaf-rule text-ink-900 flex items-center justify-center hover:bg-matcha-deep hover:text-white transition-colors font-semibold text-base disabled:opacity-35"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="pt-3 flex items-center justify-between">
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      {formData.travelers.count} traveler{formData.travelers.count > 1 ? 's' : ''} total
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowTravelersPopover(false)}
+                      className="min-h-[44px] px-4 rounded-full bg-matcha-deep text-white text-xs font-semibold"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Expandable Travel Notes */}
