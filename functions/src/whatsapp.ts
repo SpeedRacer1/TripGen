@@ -390,6 +390,18 @@ interface IntentRouterResult {
   legs?: TripLeg[];
 }
 
+const SHORT_CODE_ALPHABET =
+  "23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ";
+
+function generateShortCode(length = 7): string {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += SHORT_CODE_ALPHABET[bytes[i] % SHORT_CODE_ALPHABET.length];
+  }
+  return out;
+}
+
 function buildEditorialWhatsAppReply(
   option: GeneratedItineraryOption,
   tripUrl: string,
@@ -401,12 +413,12 @@ function buildEditorialWhatsAppReply(
     .map((d) => {
       const firstStop =
         d.morning?.[0]?.title || d.afternoon?.[0]?.title || "Curated stops";
-      return `• ${d.day}: ${firstStop}`;
+      return `• *${d.day}:* ${firstStop}`;
     })
     .join("\n");
 
   const bookingLine = hasImportedBooking
-    ? "Your flight/hotel booking details are anchored in.\n\n"
+    ? "_Your flight & hotel details are anchored in._\n\n"
     : "";
 
   return (
@@ -414,8 +426,8 @@ function buildEditorialWhatsAppReply(
     `${option.summary}\n\n` +
     bookingLine +
     (highlights ? `${highlights}\n\n` : "") +
-    `Explore your interactive map & claim to edit:\n${tripUrl}\n\n` +
-    `Reply anytime to tweak a day, drop a ticket PDF, or share feedback — it goes straight to our team.`
+    `*Open your interactive map & claim to edit:*\n${tripUrl}\n\n` +
+    `_Reply to swap a stop, drop a flight/hotel PDF, or send feedback._`
   );
 }
 
@@ -904,7 +916,21 @@ LATEST TRAVELER MESSAGE:
         }
 
         const claimToken = createClaimToken(senderHash, appSecret);
-        const tripUrl = `https://tripgen.ai/trip/${sharedDocRef.id}?utm_medium=headless_whatsapp&ct=${encodeURIComponent(claimToken)}`;
+        const fullTripUrl = `https://tripgen.ai/trip/${sharedDocRef.id}?utm_medium=headless_whatsapp&ct=${encodeURIComponent(claimToken)}`;
+        let tripUrl = fullTripUrl;
+        try {
+          const shortCode = generateShortCode(7);
+          await deps.db.collection("short_links").doc(shortCode).set({
+            tripId: sharedDocRef.id,
+            claimToken,
+            utmMedium: "headless_whatsapp",
+            createdAt: now,
+            expiresAt: now + UNCLAIMED_TTL_MS,
+          });
+          tripUrl = `https://tripgen.ai/t/${shortCode}`;
+        } catch (shortErr) {
+          console.error("Failed to create shortlink, using full URL:", shortErr);
+        }
         const replyText = buildEditorialWhatsAppReply(
           primaryOption,
           tripUrl,
