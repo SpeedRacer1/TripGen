@@ -12,7 +12,7 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 const FIREBASE_PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0706051933';
 const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://tripgen.ai';
-const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-image.png?v=2`;
+const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-image.jpg?v=3`;
 
 const INDEX_HTML_PATH = path.join(DIST_DIR, 'index.html');
 const INDEX_HTML = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
@@ -100,11 +100,15 @@ async function fetchSharedTripMeta(tripId) {
 
     const formData = getFirestoreMap(fields.formData);
     const response = getFirestoreMap(fields.response);
-    const option1 = getFirestoreMap(response.option1);
+    const optionsArr = getFirestoreArray(response.options);
+    const primaryOption =
+      optionsArr.length > 0
+        ? getFirestoreMap(optionsArr[0])
+        : getFirestoreMap(response.option1);
 
     const destination = getFirestoreString(formData.destination).trim();
-    const tripTitle = getFirestoreString(option1.tripTitle).trim();
-    const schedule = getFirestoreArray(option1.schedule);
+    const tripTitle = getFirestoreString(primaryOption.tripTitle).trim();
+    const schedule = getFirestoreArray(primaryOption.schedule);
 
     const dayCount = schedule.length;
     let stopCount = 0;
@@ -112,12 +116,17 @@ async function fetchSharedTripMeta(tripId) {
 
     for (const dayItem of schedule) {
       const dayFields = getFirestoreMap(dayItem);
-      const activities = getFirestoreArray(dayFields.activities);
-      stopCount += activities.length;
+      const dayStops = [
+        ...getFirestoreArray(dayFields.morning),
+        ...getFirestoreArray(dayFields.afternoon),
+        ...getFirestoreArray(dayFields.evening),
+        ...getFirestoreArray(dayFields.activities),
+      ];
+      stopCount += dayStops.length;
       if (!heroImage) {
-        for (const actItem of activities) {
-          const actFields = getFirestoreMap(actItem);
-          const photoUrl = getFirestoreString(actFields.photoUrl).trim();
+        for (const stopItem of dayStops) {
+          const stopFields = getFirestoreMap(stopItem);
+          const photoUrl = getFirestoreString(stopFields.photoUrl).trim();
           if (photoUrl.startsWith('https://')) {
             heroImage = photoUrl;
             break;
@@ -150,6 +159,47 @@ async function fetchSharedTripMeta(tripId) {
       image: heroImage || DEFAULT_OG_IMAGE,
       url: `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}`,
     };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Resolves a shortlink code from Firestore `short_links/{code}` into a target redirect URL.
+ */
+async function fetchShortLink(code) {
+  const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    FIREBASE_PROJECT_ID
+  )}/databases/(default)/documents/short_links/${encodeURIComponent(code)}`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+
+    const doc = await res.json();
+    const fields = doc?.fields;
+    if (!fields) return null;
+
+    const tripId = getFirestoreString(fields.tripId).trim();
+    if (!tripId) return null;
+
+    const params = new URLSearchParams();
+    const utmMedium = getFirestoreString(fields.utmMedium).trim();
+    const claimToken = getFirestoreString(fields.claimToken).trim();
+    if (utmMedium) params.set('utm_medium', utmMedium);
+    if (claimToken) params.set('ct', claimToken);
+
+    const qs = params.toString();
+    return `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}${qs ? `?${qs}` : ''}`;
   } catch {
     return null;
   } finally {
@@ -260,6 +310,19 @@ const server = http.createServer(async (req, res) => {
 
     const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(parsedUrl.pathname);
+
+    // 0. Shortlink redirect route: /t/:code -> /trip/:tripId?utm_medium=...&ct=...
+    const shortMatch = pathname.match(/^\/t\/([A-Za-z0-9_-]{4,32})\/?$/);
+    if (shortMatch) {
+      const targetUrl = await fetchShortLink(shortMatch[1]);
+      res.writeHead(302, {
+        ...SECURITY_HEADERS,
+        Location: targetUrl || `${SITE_ORIGIN}/`,
+        'Cache-Control': 'no-cache',
+      });
+      res.end();
+      return;
+    }
 
     // 1. Dynamic per-trip Open Graph route: /trip/:tripId
     const tripMatch = pathname.match(/^\/trip\/([A-Za-z0-9_-]{4,128})\/?$/);

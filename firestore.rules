@@ -34,6 +34,13 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Public shortlink redirects (/t/{code} -> /trip/{tripId}?ct=...)
+    // Single-doc get only (no list/enumeration); written by Cloud Functions Admin SDK only.
+    match /short_links/{code} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
     // Internal rate limiting collection (Cloud Functions Admin SDK only)
     match /rate_limits/{docId} {
       allow read, write: if false;
