@@ -136,15 +136,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className={`${currentUser ? 'max-w-3xl' : 'max-w-lg'} mx-auto animate-fade-in-up space-y-6`}>
-      {/* Page Header */}
-      <div className="border-b border-leaf-rule pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900">
-            {currentUser ? 'Traveler Passport' : 'Profile'}
-          </h2>
-        </div>
+      {/* Page Header (signed-in only) */}
+      {currentUser && (
+        <div className="border-b border-leaf-rule pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-tight text-ink-900">
+              Traveler Passport
+            </h2>
+          </div>
 
-        {currentUser && (
           <button
             type="button"
             onClick={onSignOut}
@@ -152,8 +152,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             Sign Out
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* 1. OPEN TWO-PAGE PASSPORT SPREAD (OR ACCESS CARD WHEN SIGNED OUT) */}
       <div className="bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_14px_34px_-22px_rgba(16,26,18,0.18)] overflow-hidden">
