@@ -1011,7 +1011,7 @@ const App: React.FC = () => {
 
         {view === 'HOME' && (
           !itinerary ? (
-            <div className="animate-fade-in-up">
+            <div className="animate-fade-in-up space-y-6">
               <TripForm
                 formData={formData}
                 setFormData={setFormData}
@@ -1020,6 +1020,39 @@ const App: React.FC = () => {
                 userSettings={userSettings}
                 onPreviewSample={handlePreviewSample}
               />
+
+              {/* WhatsApp Trip Setup Callout */}
+              <section
+                aria-label="Plan a trip on WhatsApp"
+                className="max-w-4xl mx-auto rounded-3xl bg-paper-card border border-leaf-rule px-5 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="inline-flex items-center gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full bg-acid-mint text-matcha-deep">
+                      WHATSAPP CONCIERGE
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                      NO APP NEEDED
+                    </span>
+                  </div>
+                  <h2 className="font-sans font-semibold text-lg sm:text-xl tracking-tight text-ink-900">
+                    Prefer to plan by text?
+                  </h2>
+                  <p className="text-xs sm:text-sm text-ink-700 leading-relaxed max-w-xl">
+                    Message your destination and dates — or forward a flight or hotel PDF — on WhatsApp and get a map-grounded itinerary in seconds.
+                  </p>
+                </div>
+                <a
+                  href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackEvent('whatsapp_planner_cta_clicked', { location: 'home_callout' })}
+                  className="min-h-[44px] px-5 py-3 rounded-full bg-matcha-deep hover:bg-ink-900 text-white font-sans font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors shrink-0 w-full sm:w-auto"
+                >
+                  <span>Message on WhatsApp</span>
+                  <ArrowRightIcon className="w-4 h-4" />
+                </a>
+              </section>
             </div>
           ) : (
             <ItineraryDisplay

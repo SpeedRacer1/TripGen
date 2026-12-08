@@ -18,7 +18,8 @@ export type AnalyticsEventName =
   | 'trip_exported'
   | 'auth_completed'
   | 'headless_trip_claimed'
-  | 'referral_link_opened';
+  | 'referral_link_opened'
+  | 'whatsapp_planner_cta_clicked';
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 
