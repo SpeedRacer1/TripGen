@@ -983,16 +983,29 @@ export const TripForm: React.FC<TripFormProps> = ({
                   aria-label="Travel pace"
                   className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
                 >
-                  {TRIP_PACES.map((pace) => {
+                  {TRIP_PACES.map((pace, idx) => {
                     const active = selectedPace === pace;
+                    const paceNote =
+                      pace === 'Relaxed'
+                        ? '3 stops/day · Unhurried highlights + café & rest buffer'
+                        : pace === 'Packed'
+                        ? '4–5 stops/day · Full 9 AM–9 PM sightseeing, tightly clustered'
+                        : '3–4 stops/day · Must-see icons with natural breathing room';
+                    const tooltipAlign =
+                      idx === 0
+                        ? 'left-0'
+                        : idx === TRIP_PACES.length - 1
+                        ? 'right-0'
+                        : 'left-1/2 -translate-x-1/2';
                     return (
                       <button
                         key={pace}
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        title={paceNote}
                         onClick={() => handleChange('pace', pace)}
-                        className={`relative min-h-[44px] px-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`group relative min-h-[44px] px-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
                           active ? 'text-white' : 'text-ink-700 hover:text-ink-900'
                         }`}
                       >
@@ -1004,17 +1017,16 @@ export const TripForm: React.FC<TripFormProps> = ({
                           />
                         )}
                         <span className="relative z-10">{pace}</span>
+                        <span
+                          role="tooltip"
+                          className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute ${tooltipAlign} bottom-full mb-2 w-56 rounded-xl bg-ink-900 text-white text-[11px] font-normal leading-snug px-3 py-2 shadow-lg whitespace-normal text-left z-30`}
+                        >
+                          {paceNote}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-                <p className="text-[11px] text-ink-muted pl-1 pt-0.5 leading-snug">
-                  {selectedPace === 'Relaxed'
-                    ? '3 stops/day · Unhurried highlights + café & rest buffer'
-                    : selectedPace === 'Packed'
-                    ? '4–5 stops/day · Full 9 AM–9 PM sightseeing, tightly clustered'
-                    : '3–4 stops/day · Must-see icons with natural breathing room'}
-                </p>
               </div>
 
               <div className="space-y-1">
