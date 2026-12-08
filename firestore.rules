@@ -56,6 +56,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /whatsapp_seen_messages/{docId} {
+      allow read, write: if false;
+    }
+
     match /whatsapp_links/{docId} {
       allow read, write: if false;
     }

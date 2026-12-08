@@ -12,7 +12,7 @@ RUN npm run build
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-RUN npm install --no-save sharp
+RUN apk add --no-cache font-dejavu && npm install --no-save sharp
 COPY server.mjs ./server.mjs
 COPY --from=builder /app/dist ./dist
 

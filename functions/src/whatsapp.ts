@@ -12,7 +12,6 @@ import type {
 } from "./index";
 
 const GRAPH_API_VERSION = "v25.0";
-const DEFAULT_DAILY_SENDER_LIMIT = 2;
 const GLOBAL_DAILY_HEADLESS_LIMIT = 100;
 const MAX_HEADLESS_DAYS = 14;
 const MAX_WHATSAPP_MEDIA_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -350,14 +349,9 @@ async function enforceHeadlessRateLimit(
     const bonusLimit = creditSnap.exists
       ? Math.min(5, Number(creditSnap.data()?.bonusDailyLimit || 0))
       : 0;
-    const senderLimit = DEFAULT_DAILY_SENDER_LIMIT + bonusLimit;
-    const senderCount = senderSnap.exists
-      ? Number(senderSnap.data()?.count || 0)
-      : 0;
-
-    if (senderCount >= senderLimit) {
-      return { ok: false as const, reason: "sender_limit" as const };
-    }
+    // Per-sender daily limit removed for beta; global daily cap still protects API spend.
+    void senderSnap;
+    void bonusLimit;
 
     const now = Date.now();
     tx.set(
@@ -619,6 +613,25 @@ export function createWhatsAppHandlers(deps: WhatsAppDeps) {
 
       const senderWaId = normalizePhone(msg.from);
       const senderHash = deps.hashIdentifier(`wa:${senderWaId}`);
+
+      // Deduplicate Meta webhook retries (Meta retries if generation takes >15-20s)
+      if (msg.id) {
+        const msgKey = deps.hashIdentifier(`wamid:${msg.id}`);
+        try {
+          await deps.db.collection("whatsapp_seen_messages").doc(msgKey).create({
+            senderHash,
+            createdAt: Date.now(),
+          });
+        } catch (dedupErr: unknown) {
+          const code = (dedupErr as { code?: number | string })?.code;
+          if (code === 6 || code === "already-exists") {
+            res.status(200).json({ status: "duplicate_ignored" });
+            return;
+          }
+          // Non-duplicate Firestore error: continue processing rather than dropping the message
+          console.error("Message dedup check failed:", dedupErr);
+        }
+      }
 
       try {
         // Week 1 allowlist gate (no-op once HEADLESS_ALLOWLIST is unset)
