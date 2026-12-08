@@ -69,7 +69,7 @@ export const TrustPagesView: React.FC<TrustPagesViewProps> = ({
               ABOUT TRIPGEN
             </span>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white">
-              EARLY BETA
+              BETA
             </span>
           </div>
 
@@ -155,7 +155,7 @@ export const TrustPagesView: React.FC<TrustPagesViewProps> = ({
                 Is TripGen free?
               </h1>
               <p className="text-sm text-ink-700 leading-relaxed">
-                Yes — TripGen is free during Early Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.
+                Yes — TripGen is free during Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.
               </p>
             </section>
 
@@ -231,7 +231,7 @@ export const TrustPagesView: React.FC<TrustPagesViewProps> = ({
                 Your trips and bookings belong to you.
               </h1>
               <p className="text-sm text-ink-700 leading-relaxed">
-                Here is a plain-English summary of what TripGen stores, what it never keeps, and the basic terms for using Early Beta.
+                Here is a plain-English summary of what TripGen stores, what it never keeps, and the basic terms for using Beta.
               </p>
             </div>
 
@@ -278,11 +278,11 @@ export const TrustPagesView: React.FC<TrustPagesViewProps> = ({
             {/* Terms of Use */}
             <section className="pt-5 border-t border-dashed border-leaf-rule space-y-3">
               <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-matcha-deep">
-                EARLY BETA TERMS OF USE
+                BETA TERMS OF USE
               </h2>
               <ul className="space-y-2 text-sm text-ink-700 leading-relaxed list-disc pl-5">
                 <li>
-                  TripGen is provided on an &ldquo;as is&rdquo; basis during Early Beta and may evolve as we improve the planner.
+                  TripGen is provided on an &ldquo;as is&rdquo; basis during Beta and may evolve as we improve the planner.
                 </li>
                 <li>
                   AI-generated itineraries, opening hours, transit notes, and price estimates are for planning guidance — please verify reservations, opening hours, visas, and travel advisories directly with airlines, hotels, and venues.

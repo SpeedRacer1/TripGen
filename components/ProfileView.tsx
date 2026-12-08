@@ -207,10 +207,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {authPromptReason === 'save'
                   ? 'Sign in free and we will keep this route in your account so you can come back, share live links, and plan trip #2.'
                   : authPromptReason === 'trip_two'
-                  ? 'Save your itineraries, share live links with travel companions, and plan your next getaway — free during Early Beta.'
+                  ? 'Save your itineraries, share live links with travel companions, and plan your next getaway — free during Beta.'
                   : authPromptReason === 'claim'
                   ? 'Sign in free to save a copy to your account, pin favorites, and swap stops.'
-                  : 'Free in Early Beta. Keep your itineraries synced across devices, share live links, and carry your travel tastes into every trip.'}
+                  : 'Free in Beta. Keep your itineraries synced across devices, share live links, and carry your travel tastes into every trip.'}
               </p>
             </div>
 
@@ -225,7 +225,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
                 <p className="font-semibold text-ink-900">Plan trip #2+</p>
-                <p className="text-ink-muted mt-0.5">Free during Early Beta</p>
+                <p className="text-ink-muted mt-0.5">Free during Beta</p>
               </div>
             </div>
 

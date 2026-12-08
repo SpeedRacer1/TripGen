@@ -1299,7 +1299,7 @@ const App: React.FC = () => {
               TripGen
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono uppercase tracking-[0.12em]">Early Beta</span>
+            <span className="font-mono uppercase tracking-[0.12em]">Beta</span>
           </div>
           <nav aria-label="Footer links" className="flex items-center gap-1 sm:gap-2">
             <button
