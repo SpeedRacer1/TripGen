@@ -915,7 +915,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-2">
             <div className="relative group hidden sm:inline-flex">
               <a
-                href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
+                href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15108795603').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Plan a trip on WhatsApp"
@@ -1238,7 +1238,7 @@ const App: React.FC = () => {
           </div>
           <div className="space-y-2.5 pt-1">
             <a
-              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`REF:${referralCode || ''} `)}`}
+              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15108795603').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`REF:${referralCode || ''} `)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full min-h-[48px] px-5 py-3 rounded-full bg-persimmon hover:bg-persimmon-hover text-white font-sans font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
