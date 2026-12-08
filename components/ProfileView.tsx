@@ -135,7 +135,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto animate-fade-in-up space-y-6">
+    <div className={`${currentUser ? 'max-w-3xl' : 'max-w-lg'} mx-auto animate-fade-in-up space-y-6`}>
       {/* Page Header */}
       <div className="border-b border-leaf-rule pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
@@ -167,15 +167,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 : authPromptReason === 'save'
                 ? 'SAVE & CONTINUE'
                 : authPromptReason === 'trip_two'
-                ? 'FREE BETA ACCOUNT'
+                ? 'SIGN IN TO CONTINUE'
                 : authPromptReason === 'claim'
                 ? 'CLAIM SHARED TRIP'
                 : 'SIGN IN'}
             </span>
           </div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
-            {currentUser ? passportCode : 'FREE ACCOUNT'}
-          </span>
+          {currentUser && (
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
+              {passportCode}
+            </span>
+          )}
         </div>
 
         {!currentUser ? (
@@ -185,48 +187,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <CheckIcon className="w-4 h-4 shrink-0" />
                 <span>
                   {pendingTripDestination
-                    ? `Your ${pendingTripDestination} itinerary will be saved automatically as soon as you sign in.`
-                    : 'Your active itinerary will be saved automatically as soon as you sign in.'}
+                    ? `Your ${pendingTripDestination} itinerary will save automatically once you sign in.`
+                    : 'Your active itinerary will save automatically once you sign in.'}
                 </span>
               </div>
             )}
 
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <h3 className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-900">
                 {authPromptReason === 'save' && pendingTripDestination
                   ? `Save your ${pendingTripDestination} itinerary`
                   : authPromptReason === 'save'
                   ? 'Save your itinerary'
                   : authPromptReason === 'trip_two'
-                  ? 'Unlock unlimited trips — free in beta'
+                  ? 'Sign in to plan your next trip'
                   : authPromptReason === 'claim'
-                  ? 'Claim & customize this shared trip'
-                  : 'Save routes, share links & plan your next trip'}
+                  ? 'Claim this shared trip'
+                  : 'Save & share your trips'}
               </h3>
-              <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
+              <p className="text-xs sm:text-sm text-ink-700">
                 {authPromptReason === 'save'
-                  ? 'Sign in free and we will keep this route in your account so you can come back, share live links, and plan trip #2.'
+                  ? 'Keep this route synced across devices and shareable.'
                   : authPromptReason === 'trip_two'
-                  ? 'Save your itineraries, share live links with travel companions, and plan your next getaway — free during Beta.'
+                  ? 'Sync your itineraries, share live links, and keep planning.'
                   : authPromptReason === 'claim'
-                  ? 'Sign in free to save a copy to your account, pin favorites, and swap stops.'
-                  : 'Free in Beta. Keep your itineraries synced across devices, share live links, and carry your travel tastes into every trip.'}
+                  ? 'Save a copy to your account to customize stops.'
+                  : 'Sync itineraries across devices, share links, and save travel tastes.'}
               </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
-                <p className="font-semibold text-ink-900">Save routes</p>
-                <p className="text-ink-muted mt-0.5">Synced across web &amp; phone</p>
-              </div>
-              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
-                <p className="font-semibold text-ink-900">Share live links</p>
-                <p className="text-ink-muted mt-0.5">Send cards to co-travelers</p>
-              </div>
-              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
-                <p className="font-semibold text-ink-900">Plan trip #2+</p>
-                <p className="text-ink-muted mt-0.5">Free during Beta</p>
-              </div>
             </div>
 
             {authError && (
@@ -269,7 +256,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <input
                   id="profile-password"
                   type="password"
-                  placeholder="Enter password (6+ characters for new accounts)"
+                  placeholder="6+ characters for new accounts"
                   aria-label="Password"
                   className="w-full min-h-[48px] bg-cream-canvas border border-leaf-rule focus:border-matcha-deep focus:bg-paper-card px-4 py-3 rounded-2xl text-sm text-ink-900 placeholder:text-ink-muted/75 outline-none transition-colors"
                   value={authInput.password}
@@ -536,9 +523,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               DEFAULT TRAVEL TASTES
             </span>
           </div>
-          <span className="font-mono text-[10px] uppercase tracking-wider text-matcha-deep font-semibold">
-            AUTO-APPLIED
-          </span>
         </div>
 
         <div className="p-6 sm:p-7 space-y-4">
@@ -547,11 +531,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               How do you like to travel?
             </h3>
             <p className="text-xs sm:text-sm text-ink-700 mt-0.5">
-              Tap tastes below or add custom notes — automatically carried into every new itinerary.
+              {currentUser
+                ? 'Carried into every new itinerary.'
+                : 'Sign in above to save your dining, pace, and transit preferences.'}
             </p>
           </div>
 
-          {currentUser ? (
+          {currentUser && (
             <>
               <div className="flex flex-wrap gap-2">
                 {TASTE_CHIPS.map((chip) => {
@@ -600,10 +586,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </motion.button>
               </div>
             </>
-          ) : (
-            <p className="text-xs sm:text-sm text-ink-muted py-2 italic">
-              Sign in above to save your default dining, pace, and transit tastes.
-            </p>
           )}
         </div>
       </motion.div>
