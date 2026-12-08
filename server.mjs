@@ -12,7 +12,7 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 const FIREBASE_PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0706051933';
 const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://tripgen.ai';
-const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-image.jpg?v=3`;
+const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og-image.jpg?v=4`;
 
 const INDEX_HTML_PATH = path.join(DIST_DIR, 'index.html');
 const INDEX_HTML = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
