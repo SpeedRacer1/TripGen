@@ -253,8 +253,13 @@ export const TripLoadingScreen: React.FC<TripLoadingScreenProps> = ({ formData }
 
       {/* Top Brand Bar */}
       <div className="relative z-10 flex items-center justify-between px-6 sm:px-10 pt-6 sm:pt-8">
-        <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-navy-900/45 backdrop-blur-md border border-white/15">
-          <span className="w-2 h-2 rounded-full bg-gold-500" />
+        <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-navy-900/45 backdrop-blur-md border border-white/15">
+          <img
+            src="/logo192.png?v=3"
+            alt=""
+            aria-hidden="true"
+            className="w-5 h-5 rounded-md shrink-0 object-cover"
+          />
           <span className="text-xs font-bold tracking-widest uppercase text-white/90">TripGen</span>
         </div>
 

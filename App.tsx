@@ -890,6 +890,12 @@ const App: React.FC = () => {
             onClick={() => setView('HOME')}
             className="flex items-center gap-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep rounded-lg px-1"
           >
+            <img
+              src="/logo192.png?v=3"
+              alt=""
+              aria-hidden="true"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-leaf-rule shrink-0 object-cover"
+            />
             <span className="font-mono text-base sm:text-lg font-semibold uppercase tracking-[0.18em] text-ink-900">
               TripGen
             </span>

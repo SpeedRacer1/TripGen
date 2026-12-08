@@ -485,7 +485,7 @@ function buildEditorialWhatsAppReply(
   );
 }
 
-const DEFAULT_CARD_HERO_IMAGE = "https://tripgen.ai/og-image.jpg?v=3";
+const DEFAULT_CARD_HERO_IMAGE = "https://tripgen.ai/og-image.jpg?v=4";
 
 function extractHeroPhotoUrl(option: GeneratedItineraryOption): string {
   const days = Array.isArray(option.schedule) ? option.schedule : [];
