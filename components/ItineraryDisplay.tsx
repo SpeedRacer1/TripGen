@@ -1812,29 +1812,29 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 return (
                   <div
                     key={i}
-                    className={`bg-paper-card p-6 rounded-3xl flex flex-col justify-between transition-all ${
+                    className={`bg-paper-card p-6 rounded-3xl flex flex-col justify-between min-w-0 overflow-hidden transition-all ${
                       matchesBudget
                         ? 'border-2 border-matcha-deep shadow-md'
                         : 'border border-leaf-rule hover:border-matcha-deep/60'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 mb-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono text-[10px] px-2.5 py-1 rounded-full font-semibold uppercase tracking-wide bg-acid-mint text-matcha-deep">
+                          <span className="font-mono text-[10px] px-2.5 py-1 rounded-full font-semibold uppercase tracking-wide whitespace-nowrap bg-acid-mint text-matcha-deep">
                             {acc.type}
                           </span>
                           {matchesBudget && (
-                            <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-persimmon-soft text-persimmon font-semibold">
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap bg-persimmon-soft text-persimmon font-semibold">
                               Matches {budgetSymbol}
                             </span>
                           )}
                         </div>
-                        <span className="font-mono text-xs font-semibold text-ink-900 shrink-0">
+                        <span className="font-mono text-xs font-semibold text-ink-900 min-w-0 break-words leading-snug">
                           {acc.estimatedCost}
                         </span>
                       </div>
-                      <h3 className="font-sans font-semibold text-xl tracking-tight text-ink-900 mb-2">
+                      <h3 className="font-sans font-semibold text-xl tracking-tight text-ink-900 mb-2 break-words">
                         {acc.name}
                       </h3>
                       <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
