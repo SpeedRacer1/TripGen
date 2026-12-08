@@ -571,19 +571,29 @@ export const TripForm: React.FC<TripFormProps> = ({
           </span>
         </p>
 
-        {onPreviewSample && (
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={onPreviewSample}
-              data-testid="explore-sample-btn"
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-paper-card/85 hover:bg-matcha-inset/80 border border-leaf-rule hover:border-matcha-deep text-xs font-mono uppercase tracking-[0.12em] font-semibold text-matcha-deep transition-colors shadow-xs"
+        <div className="pt-1 flex flex-wrap items-center gap-2.5">
+          <div className="relative group inline-flex">
+            <a
+              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Text your destination & dates — or forward a flight or hotel PDF — to plan a trip on WhatsApp"
+              onClick={() => trackEvent('whatsapp_planner_cta_clicked', { location: 'hero_pill' })}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-acid-mint/90 hover:bg-matcha-deep border border-matcha-deep/20 text-xs font-mono uppercase tracking-[0.12em] font-semibold text-matcha-deep hover:text-white transition-colors shadow-xs"
             >
-              <span>Explore a live sample</span>
-              <ArrowRightIcon className="w-3.5 h-3.5 text-persimmon" />
-            </button>
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Zm5.78 14.01c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.14.11-1.84-.11-.42-.13-.97-.32-1.67-.62-2.94-1.27-4.86-4.24-5.01-4.44-.15-.2-1.2-1.6-1.2-3.05 0-1.45.76-2.17 1.03-2.46.27-.29.59-.36.79-.36h.57c.18 0 .43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.15.46.12.64-.07.17-.2.74-.86.93-1.15.2-.29.39-.24.66-.15.27.1 1.72.81 2.01.96.29.15.49.22.56.34.07.12.07.7-.17 1.38Z" />
+              </svg>
+              <span>Plan via WhatsApp</span>
+            </a>
+            <div
+              role="tooltip"
+              className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 w-64 rounded-2xl bg-ink-900 text-white text-xs leading-relaxed px-3.5 py-2.5 shadow-lg z-30"
+            >
+              Text your destination &amp; dates — or forward a flight/hotel PDF — to build a trip on WhatsApp.
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* 2. Passport Stamp Sample Routes (Below Boarding Pass on mobile; below Masthead on desktop) */}
