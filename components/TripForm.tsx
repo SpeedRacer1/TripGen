@@ -574,7 +574,7 @@ export const TripForm: React.FC<TripFormProps> = ({
         <div className="pt-1 flex flex-wrap items-center gap-2.5">
           <div className="relative group inline-flex">
             <a
-              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15556339968').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
+              href={`https://wa.me/${(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_WHATSAPP_NUMBER) || '15108795603').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hi TripGen! Help me plan a trip: ')}`}
               target="_blank"
               rel="noopener noreferrer"
               title="Text your destination & dates — or forward a flight or hotel PDF — to plan a trip on WhatsApp"
