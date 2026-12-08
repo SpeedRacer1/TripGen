@@ -48,9 +48,24 @@ import {
 } from './data/sampleItinerary';
 import { SavedTripsView } from './components/SavedTripsView';
 import { SharedTripArrival } from './components/SharedTripArrival';
-import { ProfileView } from './components/ProfileView';
+import { ProfileView, AuthPromptReason } from './components/ProfileView';
+import { TrustPagesView, TrustPageId } from './components/TrustPagesView';
 
-type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT';
+type ViewState = 'HOME' | 'SAVED_LOGS' | 'JOURNAL' | 'ACCOUNT' | TrustPageId;
+
+const TRUST_PATH_BY_VIEW: Record<TrustPageId, string> = {
+  ABOUT: '/about',
+  FAQ: '/faq',
+  PRIVACY: '/privacy',
+};
+
+function getTrustViewFromPathname(pathname: string): TrustPageId | null {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/about') return 'ABOUT';
+  if (normalized === '/faq') return 'FAQ';
+  if (normalized === '/privacy' || normalized === '/terms') return 'PRIVACY';
+  return null;
+}
 
 const sampleParam =
   typeof window !== 'undefined'
@@ -79,6 +94,10 @@ const App: React.FC = () => {
     if (isSampleTripsMode) return 'SAVED_LOGS';
     if (isSampleJournalMode) return 'JOURNAL';
     if (isSampleProfileMode || isSampleProfileGuestMode) return 'ACCOUNT';
+    if (typeof window !== 'undefined') {
+      const trustView = getTrustViewFromPathname(window.location.pathname);
+      if (trustView) return trustView;
+    }
     return 'HOME';
   });
   
@@ -130,6 +149,32 @@ const App: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authPromptReason, setAuthPromptReason] = useState<AuthPromptReason>(null);
+  const [pendingSaveAfterAuth, setPendingSaveAfterAuth] = useState(false);
+
+  const navigateToView = (next: ViewState) => {
+    setView(next);
+    if (typeof window === 'undefined') return;
+    if (next === 'ABOUT' || next === 'FAQ' || next === 'PRIVACY') {
+      const targetPath = TRUST_PATH_BY_VIEW[next];
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (getTrustViewFromPathname(window.location.pathname)) {
+      window.history.pushState({}, '', '/');
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const trustView = getTrustViewFromPathname(window.location.pathname);
+      setView(trustView ?? 'HOME');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Native UI Global State
   const [globalToast, setGlobalToast] = useState<string | null>(null);
@@ -324,8 +369,10 @@ const App: React.FC = () => {
       return;
     }
     setPendingClaimTripId(sharedTripId || 'pending');
+    setAuthPromptReason('claim');
+    setPendingSaveAfterAuth(false);
     setShowSharedArrival(false);
-    setView('ACCOUNT');
+    navigateToView('ACCOUNT');
     showToast('Sign in to claim and edit this itinerary.');
   };
 
@@ -648,7 +695,13 @@ const App: React.FC = () => {
   };
 
   const saveTrip = async () => {
-    if (!itinerary || !currentUser) { setView('ACCOUNT'); return; }
+    if (!itinerary) return;
+    if (!currentUser) {
+      setAuthPromptReason('save');
+      setPendingSaveAfterAuth(true);
+      navigateToView('ACCOUNT');
+      return;
+    }
     const newTrip: SavedTrip = { id: Date.now().toString(), timestamp: Date.now(), formData: { ...formData }, response: itinerary, journal: [] };
     const prevTrips = savedTrips;
     const prevActiveId = activeSavedTripId;
@@ -665,6 +718,40 @@ const App: React.FC = () => {
         showToast("Failed to save trip.");
     }
   };
+
+  // Auto-save active itinerary right after a guest completes sign-in from a Save CTA
+  useEffect(() => {
+    if (!pendingSaveAfterAuth || !currentUser || currentUser.uid === 'sample-preview' || !itinerary) {
+      return;
+    }
+    setPendingSaveAfterAuth(false);
+    setAuthPromptReason(null);
+    if (activeSavedTripId) {
+      navigateToView('HOME');
+      return;
+    }
+    const newTrip: SavedTrip = {
+      id: Date.now().toString(),
+      timestamp: Date.now(),
+      formData: { ...formData },
+      response: itinerary,
+      journal: [],
+    };
+    setSavedTrips((prev) => [newTrip, ...prev]);
+    setActiveSavedTripId(newTrip.id);
+    navigateToView('HOME');
+    saveUserTrip(currentUser.uid, newTrip)
+      .then(() => {
+        trackEvent('trip_saved', { source: 'post_auth_autosave' });
+        showToast('Signed in & saved your itinerary.');
+      })
+      .catch((e) => {
+        console.error('Failed to auto-save trip after sign-in:', e);
+        setSavedTrips((prev) => prev.filter((t) => t.id !== newTrip.id));
+        setActiveSavedTripId(null);
+        showToast('Signed in — tap Save to retry saving your itinerary.');
+      });
+  }, [pendingSaveAfterAuth, currentUser]);
 
   const handleDeleteTrip = async (e: React.MouseEvent, tripId: string) => {
     e.stopPropagation();
@@ -887,7 +974,7 @@ const App: React.FC = () => {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => setView('HOME')}
+            onClick={() => navigateToView('HOME')}
             className="flex items-center gap-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-matcha-deep rounded-lg px-1"
           >
             <img
@@ -906,7 +993,7 @@ const App: React.FC = () => {
             <SlidingTabBar
               layoutId="desktop-nav-pill"
               activeId={view}
-              onChange={(next) => setView(next)}
+              onChange={(next) => navigateToView(next)}
               items={navItems}
             />
           </nav>
@@ -938,7 +1025,7 @@ const App: React.FC = () => {
             {currentUser ? (
               <button
                 type="button"
-                onClick={() => setView('ACCOUNT')}
+                onClick={() => navigateToView('ACCOUNT')}
                 className="min-h-[44px] px-4 py-2 rounded-full bg-paper-card border border-leaf-rule font-mono text-xs uppercase tracking-[0.1em] font-semibold text-ink-900 hover:border-matcha-deep transition-colors truncate max-w-[160px]"
               >
                 {currentUser.email?.split('@')[0] || 'Account'}
@@ -946,7 +1033,11 @@ const App: React.FC = () => {
             ) : (
               <button
                 type="button"
-                onClick={() => setView('ACCOUNT')}
+                onClick={() => {
+                  setAuthPromptReason(null);
+                  setPendingSaveAfterAuth(false);
+                  navigateToView('ACCOUNT');
+                }}
                 className="min-h-[44px] px-4 py-2 rounded-full bg-paper-card border border-leaf-rule font-mono text-xs uppercase tracking-[0.12em] font-semibold text-ink-900 hover:border-matcha-deep hover:bg-matcha-inset/60 transition-colors"
               >
                 Sign In
@@ -959,7 +1050,7 @@ const App: React.FC = () => {
       {/* Main Content Area */}
       <main
         className={`relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-10 ${
-          isSharedFloatingBarVisible ? 'pb-44 md:pb-24' : 'pb-28 md:pb-16'
+          isSharedFloatingBarVisible ? 'pb-44 md:pb-24' : 'pb-16 md:pb-12'
         }`}
       >
         {error && (() => {
@@ -988,7 +1079,7 @@ const App: React.FC = () => {
                       isGuestLimit ? 'text-acid-mint' : 'text-persimmon'
                     }`}
                   >
-                    {isGuestLimit ? 'PASSPORT CHECK · FREE ACCOUNT' : 'QUICK DETOUR'}
+                    {isGuestLimit ? 'FREE BETA ACCOUNT' : 'QUICK DETOUR'}
                   </span>
                 </div>
                 <button
@@ -1007,7 +1098,7 @@ const App: React.FC = () => {
               <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-ink-900">
-                    {isGuestLimit ? 'Ready for your own Travel Passport?' : 'We hit a small bump in the road'}
+                    {isGuestLimit ? 'Sign in free to save this route & plan your next trip' : 'We hit a small bump in the road'}
                   </p>
                   <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">{error}</p>
                 </div>
@@ -1016,7 +1107,9 @@ const App: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setError(null);
-                      setView('ACCOUNT');
+                      setAuthPromptReason('trip_two');
+                      setPendingSaveAfterAuth(false);
+                      navigateToView('ACCOUNT');
                     }}
                     className="min-h-[44px] px-5 py-2.5 rounded-full bg-persimmon hover:bg-persimmon-hover text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm shrink-0 self-start sm:self-center"
                   >
@@ -1049,6 +1142,7 @@ const App: React.FC = () => {
               onRefine={(inst) => handleFormSubmit(inst)}
               onSave={saveTrip}
               isSaved={!!activeSavedTripId}
+              isSignedIn={Boolean(currentUser)}
               getShareLink={handleGenerateShareLink}
               isStreaming={isStreaming}
               isGeneratingOption2={isGeneratingOption2}
@@ -1182,9 +1276,68 @@ const App: React.FC = () => {
                 showToast("Failed to save preferences.");
               }
             }}
+            authPromptReason={authPromptReason}
+            pendingSaveAfterAuth={pendingSaveAfterAuth}
+            pendingTripDestination={itinerary ? formData.destination : null}
+          />
+        )}
+
+        {(view === 'ABOUT' || view === 'FAQ' || view === 'PRIVACY') && (
+          <TrustPagesView
+            activePage={view}
+            onSelectPage={(page) => navigateToView(page)}
+            onBackToPlanner={() => navigateToView('HOME')}
           />
         )}
       </main>
+
+      {/* Editorial Global Footer */}
+      <footer className="no-print relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 border-t border-dashed border-leaf-rule">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-ink-muted">
+            <span className="font-mono font-semibold uppercase tracking-[0.14em] text-ink-900">
+              TripGen
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono uppercase tracking-[0.12em]">Early Beta</span>
+          </div>
+          <nav aria-label="Footer links" className="flex items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => navigateToView('ABOUT')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors ${
+                view === 'ABOUT'
+                  ? 'text-matcha-deep bg-acid-mint/70 font-semibold'
+                  : 'text-ink-muted hover:text-matcha-deep hover:bg-matcha-inset/60'
+              }`}
+            >
+              About
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('FAQ')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors ${
+                view === 'FAQ'
+                  ? 'text-matcha-deep bg-acid-mint/70 font-semibold'
+                  : 'text-ink-muted hover:text-matcha-deep hover:bg-matcha-inset/60'
+              }`}
+            >
+              FAQ
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('PRIVACY')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-medium transition-colors ${
+                view === 'PRIVACY'
+                  ? 'text-matcha-deep bg-acid-mint/70 font-semibold'
+                  : 'text-ink-muted hover:text-matcha-deep hover:bg-matcha-inset/60'
+              }`}
+            >
+              Privacy &amp; Terms
+            </button>
+          </nav>
+        </div>
+      </footer>
 
       {/* Shared View Recipient Arrival Postcard + Clone & Remix / Claim Dock */}
       {view === 'HOME' && isSharedView && itinerary && (
@@ -1201,13 +1354,13 @@ const App: React.FC = () => {
             setIsSharedView(false);
             setItinerary(null);
             setActiveSavedTripId(null);
-            setView('HOME');
+            navigateToView('HOME');
             window.history.replaceState({}, '', '/');
             showToast('Route loaded into planner — customize and generate!');
           }}
           onPlanNew={() => {
             setShowSharedArrival(false);
-            setView('HOME');
+            navigateToView('HOME');
             resetForm();
           }}
         />
@@ -1269,7 +1422,7 @@ const App: React.FC = () => {
           layoutId="mobile-dock-pill"
           variant="dock"
           activeId={view}
-          onChange={(next) => setView(next)}
+          onChange={(next) => navigateToView(next)}
           items={navItems}
         />
       </nav>
