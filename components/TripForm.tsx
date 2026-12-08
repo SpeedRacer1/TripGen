@@ -21,7 +21,7 @@ import { trackEvent } from '../services/analyticsService';
 import { motion, useReducedMotion } from 'motion/react';
 import { SPRING_SNAPPY } from './ds/motion';
 import { MagneticCTA } from './ds/MagneticCTA';
-import { LiquidSplitSlider } from './ds/LiquidSplitSlider';
+import { MultiCitySplitBar } from './ds/LiquidSplitSlider';
 import { PassportStampGrid } from './ds/PassportStamps';
 import {
   ArrowRightIcon,
@@ -30,6 +30,7 @@ import {
   UploadIcon,
 } from './ds/EditorialIcons';
 import { toIata } from '../utils/iata';
+import { getCityIllustration, ROUTE_SEGMENT_PALETTE } from '../utils/cityIllustrations';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -240,56 +241,31 @@ export const TripForm: React.FC<TripFormProps> = ({
     syncMultiCityState(next, formData.startDate, true);
   };
 
-  // Locked-total 2-city drag slider (zero mental math)
-  const handleTwoCitySliderChange = (firstCityDays: number) => {
-    if (!formData.legs || formData.legs.length !== 2 || totalSelectedDays < 2) return;
-    const clampedFirst = Math.max(1, Math.min(totalSelectedDays - 1, firstCityDays));
-    const secondCityDays = totalSelectedDays - clampedFirst;
-    const next: TripLeg[] = [
-      { ...formData.legs[0], days: clampedFirst },
-      { ...formData.legs[1], days: secondCityDays },
-    ];
-    syncMultiCityState(next, formData.startDate, true);
-  };
-
-  // Locked-total stepper for 3+ cities (borrows from neighbor leg so total never drifts)
-  const handleLockedLegStep = (idx: number, delta: number) => {
-    if (!formData.legs || formData.legs.length < 3) return;
-    const next = formData.legs.map((l) => ({ ...l }));
-
-    if (totalSelectedDays >= next.length) {
-      if (delta > 0) {
-        // Find a neighbor leg with > 1 day to borrow from
-        let donorIdx = -1;
-        for (let offset = 1; offset < next.length; offset++) {
-          const candidate = (idx + offset) % next.length;
-          if ((next[candidate].days || 1) > 1) {
-            donorIdx = candidate;
-            break;
-          }
-        }
-        if (donorIdx === -1) return;
-        next[idx].days = (next[idx].days || 1) + 1;
-        next[donorIdx].days = (next[donorIdx].days || 1) - 1;
-      } else if (delta < 0) {
-        if ((next[idx].days || 1) <= 1) return;
-        const recipientIdx = (idx + 1) % next.length;
-        next[idx].days = (next[idx].days || 1) - 1;
-        next[recipientIdx].days = (next[recipientIdx].days || 1) + 1;
-      }
-      syncMultiCityState(next, formData.startDate, true);
-    } else {
-      next[idx].days = Math.max(1, Math.min(30, (next[idx].days || 1) + delta));
-      syncMultiCityState(next, formData.startDate, false);
-    }
-  };
-
-  const handleEvenSplit = () => {
+  // Unified locked-total multi-city seam drag handler (works for 2, 3, 4+ cities)
+  const handleMultiCitySplitChange = (handleIdx: number, nextLeftDays: number) => {
     if (!formData.legs || formData.legs.length < 2 || totalSelectedDays < formData.legs.length) {
       return;
     }
-    const even = splitEvenly(formData.legs, totalSelectedDays);
-    syncMultiCityState(even, formData.startDate, true);
+    if (handleIdx < 0 || handleIdx >= formData.legs.length - 1) return;
+    const next = formData.legs.map((l) => ({ ...l }));
+    const pairSum = Math.max(1, next[handleIdx].days) + Math.max(1, next[handleIdx + 1].days);
+    const clampedLeft = Math.max(1, Math.min(pairSum - 1, nextLeftDays));
+    if (clampedLeft === next[handleIdx].days) return;
+    next[handleIdx].days = clampedLeft;
+    next[handleIdx + 1].days = pairSum - clampedLeft;
+    syncMultiCityState(next, formData.startDate, true);
+  };
+
+  // Drag-and-drop reorder handler for city cards
+  const handleReorderLegs = (fromIdx: number, toIdx: number) => {
+    if (!formData.legs || fromIdx === toIdx) return;
+    if (fromIdx < 0 || toIdx < 0 || fromIdx >= formData.legs.length || toIdx >= formData.legs.length) {
+      return;
+    }
+    const next = [...formData.legs];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    syncMultiCityState(next, formData.startDate, true);
   };
 
   const handleRemoveLeg = (idx: number) => {
@@ -514,18 +490,33 @@ export const TripForm: React.FC<TripFormProps> = ({
 
   const prefersReduced = useReducedMotion();
   const [showNotes, setShowNotes] = useState<boolean>(() => Boolean(formData.preferences?.trim()));
+  const [showDatePicker, setShowDatePicker] = useState<boolean>(false);
   const [showFlightTiming, setShowFlightTiming] = useState<boolean>(false);
   const [showTravelersPopover, setShowTravelersPopover] = useState<boolean>(false);
+  const [dragLegIdx, setDragLegIdx] = useState<number | null>(null);
+  const [dragOverLegIdx, setDragOverLegIdx] = useState<number | null>(null);
+  const [trashActive, setTrashActive] = useState<boolean>(false);
 
-  const travelersCompactLabel = (() => {
-    const parts: string[] = [];
-    if (ageGroups.adults > 0) parts.push(`${ageGroups.adults} Adult${ageGroups.adults > 1 ? 's' : ''}`);
-    if (ageGroups.seniors > 0) parts.push(`${ageGroups.seniors} Senior${ageGroups.seniors > 1 ? 's' : ''}`);
-    if (ageGroups.teens > 0) parts.push(`${ageGroups.teens} Teen${ageGroups.teens > 1 ? 's' : ''}`);
-    if (ageGroups.kids > 0) parts.push(`${ageGroups.kids} Kid${ageGroups.kids > 1 ? 's' : ''}`);
-    if (ageGroups.toddlers > 0) parts.push(`${ageGroups.toddlers} Toddler${ageGroups.toddlers > 1 ? 's' : ''}`);
-    return parts.join(', ') || '1 Adult';
-  })();
+  const toggleStripPopover = (which: 'dates' | 'travelers' | 'timing') => {
+    setShowDatePicker((prev) => (which === 'dates' ? !prev : false));
+    setShowTravelersPopover((prev) => (which === 'travelers' ? !prev : false));
+    setShowFlightTiming((prev) => (which === 'timing' ? !prev : false));
+  };
+
+  const stripDateLabel = useMemo(() => {
+    if (!formData.startDate) return '';
+    if (!formData.endDate || formData.endDate === formData.startDate) {
+      return `${formatShortDate(formData.startDate)} – Return`;
+    }
+    return `${formatShortDate(formData.startDate)} – ${formatShortDate(formData.endDate)}`;
+  }, [formData.startDate, formData.endDate]);
+
+  const TIME_SHORT_MAP: Record<'Morning' | 'Afternoon' | 'Evening', string> = {
+    Morning: 'AM',
+    Afternoon: 'Mid',
+    Evening: 'PM',
+  };
+  const flightTimingShort = `${TIME_SHORT_MAP[formData.arrivalTime || 'Morning']} → ${TIME_SHORT_MAP[formData.departureTime || 'Evening']}`;
 
   const routeOrigin = isMultiCity
     ? {
@@ -660,163 +651,274 @@ export const TripForm: React.FC<TripFormProps> = ({
             </div>
           </div>
 
-          {/* 3. Airy Composer Fields */}
+          {/* 3. B3 Illustrated Editorial Composer Fields */}
           <div className="px-5 sm:px-7 py-5 space-y-4">
-            {/* Destination */}
+            {/* Destination / Multi-City Illustrated Route */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                  Destination
-                </label>
-                <button
-                  type="button"
-                  onClick={handleAddCityLeg}
-                  className="min-h-[44px] px-3 py-1 rounded-full text-xs font-semibold text-matcha-deep bg-acid-mint/70 hover:bg-acid-mint transition-colors inline-flex items-center gap-1"
-                >
-                  <span aria-hidden="true">+</span>
-                  {isMultiCity ? 'Add stop' : 'Add city'}
-                </button>
-              </div>
+              <div
+                className={`rounded-2xl p-3.5 space-y-3 transition-colors ${
+                  errors.destination
+                    ? 'bg-persimmon-soft/45 ring-1 ring-persimmon'
+                    : 'bg-cream-canvas'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold truncate">
+                      {isMultiCity ? `Route · ${computedLegs.length} stops` : 'Destination'}
+                    </span>
+                    {isMultiCity && (
+                      <span className="text-[11px] text-ink-muted hidden sm:inline truncate">
+                        · drag cards to reorder, handles to split
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddCityLeg}
+                    disabled={isMultiCity && computedLegs.length >= 6}
+                    className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold text-matcha-deep bg-acid-mint/85 hover:bg-acid-mint transition-colors inline-flex items-center gap-1 shrink-0 disabled:opacity-40"
+                  >
+                    <span aria-hidden="true">+</span>
+                    <span>Add city</span>
+                  </button>
+                </div>
 
-              {!isMultiCity ? (
-                <div
-                  className={`rounded-2xl border transition-colors bg-cream-canvas/55 ${
-                    errors.destination
-                      ? 'border-persimmon bg-persimmon-soft/40'
-                      : 'border-leaf-rule focus-within:border-matcha-deep focus-within:bg-white'
-                  }`}
-                >
-                  <div className="relative flex items-center">
-                    <div
-                      className={`pl-3.5 pr-2 pointer-events-none ${
-                        errors.destination ? 'text-persimmon' : 'text-matcha-deep'
-                      }`}
-                    >
-                      <PinIcon className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="text"
-                      value={formData.destination}
-                      onChange={(e) => handleChange('destination', e.target.value)}
-                      placeholder="Where to? e.g. Kyoto, Lisbon..."
-                      aria-label="Destination"
-                      className="w-full min-h-[50px] bg-transparent font-sans font-medium text-base text-ink-900 py-2.5 pr-12 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
-                    />
-                    {formData.destination && (
+                {!isMultiCity ? (
+                  formData.destination.trim() ? (
+                    /* Single-city frameless gouache illustrated hero banner (no split bar) */
+                    <div className="group relative h-28 rounded-2xl overflow-hidden shadow-sm">
+                      <img
+                        src={getCityIllustration(formData.destination, 0)}
+                        alt={formData.destination}
+                        className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 pointer-events-none"
+                        style={{
+                          background:
+                            'linear-gradient(180deg, rgba(16,26,18,0.06) 0%, rgba(16,26,18,0.16) 45%, rgba(16,26,18,0.74) 100%)',
+                        }}
+                      />
+
                       <button
                         type="button"
                         onClick={() => handleChange('destination', '')}
                         aria-label="Clear destination"
-                        className="absolute right-1 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-muted hover:text-ink-900 hover:bg-matcha-inset transition-colors"
+                        className="absolute top-1 right-1 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
                       >
-                        <CloseIcon className="w-4 h-4" />
+                        <span className="w-6 h-6 rounded-full bg-ink-900/55 backdrop-blur-sm text-white flex items-center justify-center hover:bg-persimmon transition-colors">
+                          <CloseIcon className="w-3 h-3" />
+                        </span>
                       </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-leaf-rule bg-cream-canvas/60 p-2.5 space-y-2">
-                  {computedLegs.map((leg, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2.5 bg-paper-card rounded-xl px-3 py-1.5 border border-leaf-rule"
-                    >
-                      <span className="w-6 h-6 rounded-full bg-matcha-deep text-white font-mono text-[11px] font-semibold flex items-center justify-center shrink-0">
-                        {idx + 1}
-                      </span>
 
-                      <div className="flex-1 min-w-0">
-                        <input
-                          type="text"
-                          value={leg.destination}
-                          onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
-                          placeholder={idx === 0 ? 'First city (e.g. Rome)' : 'Next city (e.g. London)'}
-                          aria-label={`Stop ${idx + 1} city`}
-                          className="w-full min-h-[38px] bg-transparent font-sans font-medium text-base text-ink-900 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
-                        />
-                        {leg.startDate && leg.endDate && (
-                          <span className="block font-mono text-[10px] text-ink-muted leading-tight">
-                            {leg.startDate === leg.endDate
-                              ? formatShortDate(leg.startDate)
-                              : `${formatShortDate(leg.startDate)} – ${formatShortDate(leg.endDate)}`}
+                      <div className="absolute inset-x-0 bottom-0 p-3 z-10 flex items-end justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <input
+                            type="text"
+                            value={formData.destination}
+                            onChange={(e) => handleChange('destination', e.target.value)}
+                            placeholder="Where to? e.g. Lisbon, Kyoto..."
+                            aria-label="Destination"
+                            className="w-full bg-transparent text-white font-sans font-semibold text-lg leading-tight outline-none placeholder:text-white/75 drop-shadow-sm truncate"
+                          />
+                          {stripDateLabel && (
+                            <span className="block font-mono text-[11px] text-white/85 mt-0.5">
+                              {stripDateLabel}
+                            </span>
+                          )}
+                        </div>
+                        {totalSelectedDays > 0 && (
+                          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-paper-card/90 backdrop-blur-sm text-matcha-deep shrink-0">
+                            {totalSelectedDays} {totalSelectedDays === 1 ? 'day' : 'days'}
                           </span>
                         )}
                       </div>
-
-                      {computedLegs.length >= 3 && totalSelectedDays >= computedLegs.length ? (
-                        <div className="flex items-center gap-1 bg-cream-canvas rounded-full p-0.5 border border-leaf-rule shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleLockedLegStep(idx, -1)}
-                            aria-label={`Decrease days in stop ${idx + 1}`}
-                            className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-900 hover:bg-matcha-inset transition-colors"
-                          >
-                            −
-                          </button>
-                          <span className="min-w-[2.25rem] text-center font-mono text-xs font-semibold text-ink-900">
-                            {leg.days}d
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleLockedLegStep(idx, 1)}
-                            aria-label={`Increase days in stop ${idx + 1}`}
-                            className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-900 hover:bg-matcha-inset transition-colors"
-                          >
-                            +
-                          </button>
+                    </div>
+                  ) : (
+                    /* Clean empty single-city input before typing */
+                    <div className="rounded-xl border border-leaf-rule bg-paper-card focus-within:border-matcha-deep transition-colors">
+                      <div className="relative flex items-center">
+                        <div
+                          className={`pl-3.5 pr-2 pointer-events-none ${
+                            errors.destination ? 'text-persimmon' : 'text-matcha-deep'
+                          }`}
+                        >
+                          <PinIcon className="w-4 h-4" />
                         </div>
-                      ) : (
-                        totalSelectedDays >= 2 && (
-                          <span className="font-mono text-xs font-semibold text-matcha-deep bg-acid-mint px-2.5 py-1 rounded-full shrink-0">
-                            {leg.days}d
-                          </span>
-                        )
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveLeg(idx)}
-                        aria-label={`Remove stop ${idx + 1}`}
-                        className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-ink-muted hover:text-persimmon hover:bg-persimmon-soft transition-colors shrink-0"
-                      >
-                        <CloseIcon className="w-4 h-4" />
-                      </button>
+                        <input
+                          type="text"
+                          value={formData.destination}
+                          onChange={(e) => handleChange('destination', e.target.value)}
+                          placeholder="Where to? e.g. Lisbon, Kyoto..."
+                          aria-label="Destination"
+                          className="w-full min-h-[48px] bg-transparent font-sans font-medium text-base text-ink-900 py-2.5 pr-4 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
+                        />
+                      </div>
                     </div>
-                  ))}
+                  )
+                ) : (
+                  /* Multi-city frameless illustrated cards + drag-to-reorder + multi-handle split bar */
+                  <>
+                    <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5">
+                      {computedLegs.map((leg, idx) => {
+                        const tone = ROUTE_SEGMENT_PALETTE[idx % ROUTE_SEGMENT_PALETTE.length];
+                        const isDragging = dragLegIdx === idx;
+                        const isDragOver = dragOverLegIdx === idx && dragLegIdx !== idx;
+                        const dateStr =
+                          leg.startDate && leg.endDate
+                            ? leg.startDate === leg.endDate
+                              ? formatShortDate(leg.startDate)
+                              : `${formatShortDate(leg.startDate)} – ${formatShortDate(leg.endDate)}`
+                            : '';
 
-                  {computedLegs.length === 2 && totalSelectedDays >= 2 && (
-                    <LiquidSplitSlider
-                      leftLabel={computedLegs[0].destination.trim() || 'Stop 1'}
-                      rightLabel={computedLegs[1].destination.trim() || 'Stop 2'}
-                      leftDays={computedLegs[0].days}
-                      rightDays={computedLegs[1].days}
-                      totalDays={totalSelectedDays}
-                      onChangeLeftDays={handleTwoCitySliderChange}
-                    />
-                  )}
+                        return (
+                          <div
+                            key={idx}
+                            draggable
+                            onDragStart={(e) => {
+                              setDragLegIdx(idx);
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(idx));
+                            }}
+                            onDragEnd={() => {
+                              setDragLegIdx(null);
+                              setDragOverLegIdx(null);
+                              setTrashActive(false);
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (dragLegIdx !== null && dragLegIdx !== idx) {
+                                setDragOverLegIdx(idx);
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverLegIdx === idx) setDragOverLegIdx(null);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              if (dragLegIdx !== null && dragLegIdx !== idx) {
+                                handleReorderLegs(dragLegIdx, idx);
+                              }
+                              setDragLegIdx(null);
+                              setDragOverLegIdx(null);
+                              setTrashActive(false);
+                            }}
+                            className={`group relative flex-1 min-w-[128px] h-24 rounded-2xl overflow-hidden shadow-sm cursor-grab active:cursor-grabbing transition-all ${
+                              isDragging ? 'opacity-45 scale-[0.97]' : ''
+                            } ${
+                              isDragOver
+                                ? 'ring-2 ring-matcha-deep ring-offset-2 -translate-y-0.5'
+                                : ''
+                            }`}
+                          >
+                            <img
+                              src={getCityIllustration(leg.destination, idx)}
+                              alt={leg.destination || `Stop ${idx + 1}`}
+                              className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background:
+                                  'linear-gradient(180deg, rgba(16,26,18,0.04) 0%, rgba(16,26,18,0.14) 48%, rgba(16,26,18,0.74) 100%)',
+                              }}
+                            />
 
-                  {computedLegs.length >= 3 && totalSelectedDays >= computedLegs.length && (
-                    <div className="flex items-center justify-between px-1 pt-0.5">
-                      <span className="font-mono text-[11px] text-ink-muted">
-                        Locked to {totalSelectedDays} days total
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleEvenSplit}
-                        className="min-h-[44px] px-3 font-mono text-[11px] font-semibold text-persimmon hover:text-ink-900 transition-colors"
-                      >
-                        Even split
-                      </button>
+                            {/* Frosted day pill with tiny segment color dot */}
+                            {totalSelectedDays >= 2 && (
+                              <span className="absolute top-2 left-2 z-10 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-paper-card/90 backdrop-blur-sm text-ink-900 shadow-sm inline-flex items-center gap-1">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: tone.bg }}
+                                />
+                                <span>{leg.days}d</span>
+                              </span>
+                            )}
+
+                            {/* Hover/focus floating subtle remove control (44px touch target) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveLeg(idx);
+                              }}
+                              aria-label={`Remove stop ${idx + 1}${leg.destination ? ` (${leg.destination})` : ''}`}
+                              className="absolute top-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-start justify-end p-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
+                            >
+                              <span className="w-6 h-6 rounded-full bg-ink-900/55 backdrop-blur-sm text-white text-xs font-bold flex items-center justify-center hover:bg-persimmon transition-colors">
+                                −
+                              </span>
+                            </button>
+
+                            {/* Bottom editable city name + dates */}
+                            <div className="absolute inset-x-0 bottom-0 p-2.5 z-10">
+                              <input
+                                type="text"
+                                value={leg.destination}
+                                onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
+                                placeholder={idx === 0 ? 'First city' : 'Next city'}
+                                aria-label={`Stop ${idx + 1} city`}
+                                className="w-full bg-transparent text-white font-sans font-semibold text-sm leading-tight outline-none placeholder:text-white/75 drop-shadow-sm truncate"
+                              />
+                              {dateStr && (
+                                <span className="block font-mono text-[10px] text-white/85 mt-0.5 truncate">
+                                  {dateStr}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
 
-                  {totalSelectedDays < 2 && (
-                    <p className="text-xs text-ink-muted px-1">
-                      Pick dates below — days auto-split with a visual balance bar.
-                    </p>
-                  )}
-                </div>
-              )}
+                    {/* Drag-to-Remove Drop Zone (visible only while dragging a city card) */}
+                    {dragLegIdx !== null && (
+                      <div
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setTrashActive(true);
+                        }}
+                        onDragLeave={() => setTrashActive(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const toRemove = dragLegIdx;
+                          setDragLegIdx(null);
+                          setDragOverLegIdx(null);
+                          setTrashActive(false);
+                          if (toRemove !== null) handleRemoveLeg(toRemove);
+                        }}
+                        className={`rounded-xl border-2 border-dashed px-3 py-2 text-center text-xs font-semibold transition-colors ${
+                          trashActive
+                            ? 'border-persimmon bg-persimmon-soft text-persimmon'
+                            : 'border-persimmon/50 bg-persimmon-soft/55 text-persimmon'
+                        }`}
+                      >
+                        Drop city here to remove
+                      </div>
+                    )}
+
+                    {/* Unified Multi-Handle Timeline Bar (2, 3, 4+ stops) */}
+                    {totalSelectedDays >= computedLegs.length ? (
+                      <MultiCitySplitBar
+                        segments={computedLegs.map((leg, idx) => ({
+                          label: leg.destination.trim() || `Stop ${idx + 1}`,
+                          days: leg.days,
+                          color: ROUTE_SEGMENT_PALETTE[idx % ROUTE_SEGMENT_PALETTE.length].bg,
+                        }))}
+                        totalDays={totalSelectedDays}
+                        onChangeSplit={handleMultiCitySplitChange}
+                      />
+                    ) : (
+                      <p className="text-xs text-ink-muted px-0.5">
+                        Pick dates below to split days across stops.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
 
               {errors.destination && (
                 <p className="text-persimmon text-xs font-medium pl-1">{errors.destination}</p>
@@ -834,7 +936,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                     type="button"
                     onClick={() => setImportedBadges([])}
                     aria-label="Dismiss import notice"
-                    className="min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center text-matcha-deep hover:bg-white/60"
+                    className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-matcha-deep hover:bg-white/60"
                   >
                     <CloseIcon className="w-3.5 h-3.5" />
                   </button>
@@ -852,252 +954,113 @@ export const TripForm: React.FC<TripFormProps> = ({
               </div>
             )}
 
-            {/* When */}
-            <div className="space-y-1">
-              <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                When
-              </label>
-              <DateRangePicker
-                startDate={formData.startDate}
-                endDate={formData.endDate}
-                onChange={handleDateRangeChange}
-                error={errors.dates}
-              />
-            </div>
-
-            {/* Compact Flight Timing Pill + Popover (Option A) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            {/* Unified Boarding Strip: Dates | Travelers | Flight Timing */}
+            <div className="space-y-2.5">
+              <div
+                className={`rounded-2xl sm:rounded-full border bg-paper-card flex flex-wrap sm:flex-nowrap items-center divide-y sm:divide-y-0 sm:divide-x divide-leaf-rule shadow-sm overflow-hidden transition-colors ${
+                  errors.dates ? 'border-persimmon' : 'border-leaf-rule'
+                }`}
+              >
+                {/* Segment 1: Dates */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowFlightTiming((v) => !v);
-                    setShowTravelersPopover(false);
-                  }}
-                  aria-expanded={showFlightTiming}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
-                    showFlightTiming || formData.arrivalTime || formData.departureTime
-                      ? 'bg-matcha-inset border-matcha-deep/40 text-matcha-deep'
-                      : 'bg-cream-canvas border-leaf-rule text-ink-700 hover:border-matcha-deep'
+                  onClick={() => toggleStripPopover('dates')}
+                  aria-expanded={showDatePicker}
+                  aria-label="Select travel dates"
+                  className={`flex-1 min-w-[160px] min-h-[46px] px-4 flex items-center justify-between gap-2 text-left transition-colors ${
+                    showDatePicker ? 'bg-matcha-inset/60' : 'hover:bg-cream-canvas'
                   }`}
                 >
-                  <span aria-hidden="true">✈</span>
-                  <span>
-                    Arrive {formData.arrivalTime || 'Morning'} · Depart {formData.departureTime || 'Evening'}
+                  <span className="flex items-center gap-2 min-w-0">
+                    <svg
+                      className={`w-4 h-4 shrink-0 ${
+                        showDatePicker ? 'text-persimmon' : 'text-matcha-deep'
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="4" width="18" height="18" rx="2" />
+                      <path d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                    <span
+                      className={`text-sm truncate ${
+                        stripDateLabel ? 'font-semibold text-ink-900' : 'font-normal text-ink-muted'
+                      }`}
+                    >
+                      {stripDateLabel || 'Select dates'}
+                    </span>
                   </span>
-                  <span className="text-[10px] opacity-70" aria-hidden="true">
-                    {showFlightTiming ? '▴' : '▾'}
-                  </span>
+                  {totalSelectedDays > 0 && (
+                    <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-acid-mint text-matcha-deep shrink-0">
+                      {totalSelectedDays}d
+                    </span>
+                  )}
                 </button>
-              </div>
 
-              {showFlightTiming && (
-                <div className="rounded-2xl bg-paper-card border border-matcha-deep/30 p-4 shadow-[0_14px_30px_-18px_rgba(16,26,18,0.22)] space-y-3 animate-fade-in">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-dashed border-leaf-rule">
-                    <div>
-                      <p className="text-xs font-semibold text-ink-900">Day 1 Arrival</p>
-                      <p className="text-[11px] text-ink-muted">Shapes how full Day 1 is</p>
-                    </div>
-                    <div
-                      role="radiogroup"
-                      aria-label="Day 1 arrival time window"
-                      className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
-                    >
-                      {DAY_TIME_WINDOWS.map((win) => {
-                        const active = (formData.arrivalTime || 'Morning') === win;
-                        return (
-                          <button
-                            key={win}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => handleChange('arrivalTime', win)}
-                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
-                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
-                            }`}
-                          >
-                            {win}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-ink-900">Final Day Departure</p>
-                      <p className="text-[11px] text-ink-muted">Shapes how full your last day is</p>
-                    </div>
-                    <div
-                      role="radiogroup"
-                      aria-label="Final day departure time window"
-                      className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
-                    >
-                      {DAY_TIME_WINDOWS.map((win) => {
-                        const active = (formData.departureTime || 'Evening') === win;
-                        return (
-                          <button
-                            key={win}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => handleChange('departureTime', win)}
-                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
-                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
-                            }`}
-                          >
-                            {win}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowFlightTiming(false)}
-                      className="min-h-[44px] px-4 rounded-full bg-matcha-deep text-white text-xs font-semibold"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Rhythm & Budget (Spring-Gliding Leica Dials) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                  Rhythm
-                </label>
-                <div
-                  role="radiogroup"
-                  aria-label="Travel pace"
-                  className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
-                >
-                  {TRIP_PACES.map((pace, idx) => {
-                    const active = selectedPace === pace;
-                    const paceNote =
-                      pace === 'Relaxed'
-                        ? '3 stops/day · Unhurried highlights + café & rest buffer'
-                        : pace === 'Packed'
-                        ? '4–5 stops/day · Full 9 AM–9 PM sightseeing, tightly clustered'
-                        : '3–4 stops/day · Must-see icons with natural breathing room';
-                    const tooltipAlign =
-                      idx === 0
-                        ? 'left-0'
-                        : idx === TRIP_PACES.length - 1
-                        ? 'right-0'
-                        : 'left-1/2 -translate-x-1/2';
-                    return (
-                      <button
-                        key={pace}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        title={paceNote}
-                        onClick={() => handleChange('pace', pace)}
-                        className={`group relative min-h-[44px] px-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
-                          active ? 'text-white' : 'text-ink-700 hover:text-ink-900'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="planner-pace-dial"
-                            transition={prefersReduced ? { duration: 0.1 } : SPRING_SNAPPY}
-                            className="absolute inset-0 rounded-full bg-matcha-deep shadow-sm"
-                          />
-                        )}
-                        <span className="relative z-10">{pace}</span>
-                        <span
-                          role="tooltip"
-                          className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute ${tooltipAlign} bottom-full mb-2 w-56 rounded-xl bg-ink-900 text-white text-[11px] font-normal leading-snug px-3 py-2 shadow-lg whitespace-normal text-left z-30`}
-                        >
-                          {paceNote}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
-                  Budget
-                </label>
-                <div
-                  role="radiogroup"
-                  aria-label="Travel budget"
-                  className="grid grid-cols-3 gap-1 p-1 rounded-full bg-matcha-inset border border-leaf-rule"
-                >
-                  {TRIP_BUDGETS.map((budget) => {
-                    const active = selectedBudget === budget;
-                    return (
-                      <button
-                        key={budget}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        title={budget}
-                        aria-label={budget}
-                        onClick={() => handleChange('budget', budget)}
-                        className={`relative min-h-[44px] px-2 rounded-full font-mono text-sm font-semibold transition-colors whitespace-nowrap ${
-                          active ? 'text-acid-mint' : 'text-ink-700 hover:text-ink-900'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="planner-budget-dial"
-                            transition={prefersReduced ? { duration: 0.1 } : SPRING_SNAPPY}
-                            className="absolute inset-0 rounded-full bg-ink-900 shadow-sm"
-                          />
-                        )}
-                        <span className="relative z-10">{BUDGET_SYMBOLS[budget]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Travelers Pill + Hotel-Style Popover & Travel Notes Trigger (Option A) */}
-            <div className="space-y-2 pt-0.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Segment 2: Travelers */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowTravelersPopover((v) => !v);
-                    setShowFlightTiming(false);
-                  }}
+                  onClick={() => toggleStripPopover('travelers')}
                   aria-expanded={showTravelersPopover}
-                  className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
-                    showTravelersPopover
-                      ? 'bg-matcha-inset border-matcha-deep text-matcha-deep'
-                      : 'bg-paper-card border-leaf-rule text-ink-900 hover:border-matcha-deep'
+                  aria-label={`Travelers: ${formData.travelers.count}`}
+                  className={`min-h-[46px] px-4 flex items-center gap-1.5 text-sm font-semibold text-ink-900 transition-colors shrink-0 ${
+                    showTravelersPopover ? 'bg-matcha-inset/60' : 'hover:bg-cream-canvas'
                   }`}
                 >
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
-                    Travelers
-                  </span>
-                  <span className="text-ink-900">{travelersCompactLabel}</span>
+                  <svg
+                    className="w-4 h-4 text-matcha-deep shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                  </svg>
+                  <span>{formData.travelers.count}</span>
                   <span className="text-[10px] text-ink-muted" aria-hidden="true">
                     {showTravelersPopover ? '▴' : '▾'}
                   </span>
                 </button>
 
-                {!showNotes && (
-                  <button
-                    type="button"
-                    onClick={() => setShowNotes(true)}
-                    className="min-h-[44px] px-3 py-1.5 rounded-full font-mono text-[11px] font-semibold text-matcha-deep hover:bg-acid-mint/50 transition-colors"
-                  >
-                    + Travel notes
-                  </button>
-                )}
+                {/* Segment 3: Flight Timing */}
+                <button
+                  type="button"
+                  onClick={() => toggleStripPopover('timing')}
+                  aria-expanded={showFlightTiming}
+                  aria-label={`Flight timing: Arrive ${formData.arrivalTime || 'Morning'}, Depart ${formData.departureTime || 'Evening'}`}
+                  className={`min-h-[46px] px-4 flex items-center gap-1.5 text-xs font-semibold text-ink-700 transition-colors shrink-0 ${
+                    showFlightTiming ? 'bg-matcha-inset/60 text-matcha-deep' : 'hover:bg-cream-canvas'
+                  }`}
+                >
+                  <span className="text-matcha-deep" aria-hidden="true">✈</span>
+                  <span className="whitespace-nowrap">{flightTimingShort}</span>
+                  <span className="text-[10px] text-ink-muted" aria-hidden="true">
+                    {showFlightTiming ? '▴' : '▾'}
+                  </span>
+                </button>
               </div>
 
+              {errors.dates && (
+                <p className="text-persimmon text-xs font-medium pl-1">{errors.dates}</p>
+              )}
+
+              {/* Popover 1: Date Range Calendar */}
+              <DateRangePicker
+                startDate={formData.startDate}
+                endDate={formData.endDate}
+                onChange={handleDateRangeChange}
+                error={errors.dates}
+                isOpen={showDatePicker}
+                onOpenChange={setShowDatePicker}
+                hideTrigger
+              />
+
+              {/* Popover 2: Travelers Age Groups */}
               {showTravelersPopover && (
                 <div className="rounded-2xl bg-paper-card border border-matcha-deep/30 p-4 shadow-[0_14px_30px_-18px_rgba(16,26,18,0.22)] divide-y divide-dashed divide-leaf-rule animate-fade-in">
                   {AGE_GROUP_META.map(({ key, label, hint }) => {
@@ -1148,10 +1111,191 @@ export const TripForm: React.FC<TripFormProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Popover 3: Flight Timing */}
+              {showFlightTiming && (
+                <div className="rounded-2xl bg-paper-card border border-matcha-deep/30 p-4 shadow-[0_14px_30px_-18px_rgba(16,26,18,0.22)] space-y-3 animate-fade-in">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-dashed border-leaf-rule">
+                    <div>
+                      <p className="text-xs font-semibold text-ink-900">Day 1 Arrival</p>
+                      <p className="text-[11px] text-ink-muted">Shapes how full Day 1 is</p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Day 1 arrival time window"
+                      className="grid grid-cols-3 gap-0.5 p-[3px] min-h-[46px] rounded-full bg-matcha-inset"
+                    >
+                      {DAY_TIME_WINDOWS.map((win) => {
+                        const active = (formData.arrivalTime || 'Morning') === win;
+                        return (
+                          <button
+                            key={win}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => handleChange('arrivalTime', win)}
+                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
+                            }`}
+                          >
+                            {win}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-ink-900">Final Day Departure</p>
+                      <p className="text-[11px] text-ink-muted">Shapes how full your last day is</p>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Final day departure time window"
+                      className="grid grid-cols-3 gap-0.5 p-[3px] min-h-[46px] rounded-full bg-matcha-inset"
+                    >
+                      {DAY_TIME_WINDOWS.map((win) => {
+                        const active = (formData.departureTime || 'Evening') === win;
+                        return (
+                          <button
+                            key={win}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => handleChange('departureTime', win)}
+                            className={`min-h-[44px] px-3 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                              active ? 'bg-matcha-deep text-white shadow-sm' : 'text-ink-700 hover:text-ink-900'
+                            }`}
+                          >
+                            {win}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowFlightTiming(false)}
+                      className="min-h-[44px] px-4 rounded-full bg-matcha-deep text-white text-xs font-semibold"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Expandable Travel Notes */}
-            {showNotes && (
+            {/* Single Sleek Vibe Row: Pace Dots + Budget (Uniform 46px height) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div
+                role="radiogroup"
+                aria-label="Travel pace"
+                className="flex-1 grid grid-cols-3 gap-0.5 p-[3px] min-h-[46px] rounded-full bg-matcha-inset"
+              >
+                {TRIP_PACES.map((pace, idx) => {
+                  const active = selectedPace === pace;
+                  const shortLabel = pace === 'Relaxed' ? 'Slow' : pace;
+                  const dotCount = pace === 'Relaxed' ? 1 : pace === 'Balanced' ? 2 : 3;
+                  const paceNote =
+                    pace === 'Relaxed'
+                      ? '3 stops/day · Unhurried highlights + café & rest buffer'
+                      : pace === 'Packed'
+                      ? '4–5 stops/day · Full 9 AM–9 PM sightseeing, tightly clustered'
+                      : '3–4 stops/day · Must-see icons with natural breathing room';
+                  const tooltipAlign =
+                    idx === 0
+                      ? 'left-0'
+                      : idx === TRIP_PACES.length - 1
+                      ? 'right-0'
+                      : 'left-1/2 -translate-x-1/2';
+                  return (
+                    <button
+                      key={pace}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={paceNote}
+                      onClick={() => handleChange('pace', pace)}
+                      className={`group relative min-h-[44px] px-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                        active ? 'text-white' : 'text-ink-700 hover:text-ink-900'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="planner-pace-dial"
+                          transition={prefersReduced ? { duration: 0.1 } : SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-full bg-matcha-deep shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-0.5" aria-hidden="true">
+                        {Array.from({ length: dotCount }).map((_, d) => (
+                          <span
+                            key={d}
+                            className={`w-1.5 h-1.5 rounded-full bg-current ${active ? '' : 'opacity-70'}`}
+                          />
+                        ))}
+                      </span>
+                      <span className="relative z-10">{shortLabel}</span>
+                      <span
+                        role="tooltip"
+                        className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 absolute ${tooltipAlign} bottom-full mb-2 w-56 rounded-xl bg-ink-900 text-white text-[11px] font-normal leading-snug px-3 py-2 shadow-lg whitespace-normal text-left z-30`}
+                      >
+                        {paceNote}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Travel budget"
+                className="sm:w-44 grid grid-cols-3 gap-0.5 p-[3px] min-h-[46px] rounded-full bg-matcha-inset shrink-0"
+              >
+                {TRIP_BUDGETS.map((budget) => {
+                  const active = selectedBudget === budget;
+                  return (
+                    <button
+                      key={budget}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      title={budget}
+                      aria-label={budget}
+                      onClick={() => handleChange('budget', budget)}
+                      className={`relative min-h-[44px] px-2 rounded-full font-mono text-sm font-semibold transition-colors whitespace-nowrap ${
+                        active ? 'text-acid-mint' : 'text-ink-700 hover:text-ink-900'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="planner-budget-dial"
+                          transition={prefersReduced ? { duration: 0.1 } : SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-full bg-ink-900 shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{BUDGET_SYMBOLS[budget]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quiet Travel Notes Toggle */}
+            {!showNotes ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowNotes(true)}
+                  className="min-h-[44px] px-3 rounded-full font-mono text-[11px] font-semibold text-ink-muted hover:text-matcha-deep hover:bg-acid-mint/40 transition-colors"
+                >
+                  + Add travel notes
+                </button>
+              </div>
+            ) : (
               <div className="space-y-1 animate-fade-in">
                 <div className="flex items-center justify-between">
                   <label className="block font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted font-semibold">
@@ -1161,7 +1305,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowNotes(false)}
-                      className="font-mono text-[10px] uppercase text-ink-muted hover:text-ink-900"
+                      className="min-h-[44px] px-2 font-mono text-[10px] uppercase text-ink-muted hover:text-ink-900"
                     >
                       Hide
                     </button>

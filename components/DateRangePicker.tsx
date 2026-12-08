@@ -43,6 +43,9 @@ interface DateRangePickerProps {
   endDate: string;
   onChange: (startDate: string, endDate: string) => void;
   error?: string;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -52,8 +55,20 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   endDate,
   onChange,
   error,
+  isOpen: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setIsOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(isOpen) : next;
+    if (controlledOpen === undefined) {
+      setInternalOpen(resolved);
+    }
+    onOpenChange?.(resolved);
+  };
+
   const [hoverIso, setHoverIso] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -74,9 +89,9 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     }
   }, [isOpen, startDate]);
 
-  // Close popover when clicking outside
+  // Close popover when clicking outside (only in uncontrolled mode so parent strip toggles cleanly)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || controlledOpen !== undefined) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);
@@ -85,7 +100,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+  }, [isOpen, controlledOpen]);
 
   const totalDays = useMemo(
     () => (startDate && endDate ? diffDaysInclusive(startDate, endDate) : 0),
@@ -158,68 +173,70 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
   return (
     <div ref={containerRef} className="relative">
       {/* Single Clean Range Trigger */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full min-h-[50px] px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all ${
-          error
-            ? 'border-persimmon bg-persimmon-soft/40'
-            : isOpen
-              ? 'border-matcha-deep bg-white ring-2 ring-matcha-deep/15'
-              : 'border-leaf-rule bg-cream-canvas/60 hover:bg-white hover:border-matcha-deep/60'
-        }`}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <svg
-            className={`w-5 h-5 shrink-0 transition-colors ${
-              isOpen ? 'text-persimmon' : 'text-matcha-deep'
-            }`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.75"
-              d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-            />
-          </svg>
-          <span
-            className={`text-[15px] truncate ${
-              rangeLabel ? 'font-semibold text-ink-900' : 'font-normal text-ink-muted'
-            }`}
-          >
-            {rangeLabel || 'Select departure & return dates'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {totalDays > 0 && (
-            <span className="font-mono px-2.5 py-1 rounded-full bg-matcha-deep text-white text-xs font-semibold">
-              {totalDays} {totalDays === 1 ? 'day' : 'days'}
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          className={`w-full min-h-[46px] px-4 py-2.5 rounded-full border flex items-center justify-between gap-3 text-left transition-all ${
+            error
+              ? 'border-persimmon bg-persimmon-soft/40'
+              : isOpen
+                ? 'border-matcha-deep bg-white ring-2 ring-matcha-deep/15'
+                : 'border-leaf-rule bg-cream-canvas/60 hover:bg-white hover:border-matcha-deep/60'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <svg
+              className={`w-5 h-5 shrink-0 transition-colors ${
+                isOpen ? 'text-persimmon' : 'text-matcha-deep'
+              }`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.75"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+              />
+            </svg>
+            <span
+              className={`text-[15px] truncate ${
+                rangeLabel ? 'font-semibold text-ink-900' : 'font-normal text-ink-muted'
+              }`}
+            >
+              {rangeLabel || 'Select departure & return dates'}
             </span>
-          )}
-          <svg
-            className={`w-4 h-4 text-ink-muted transition-transform duration-200 ${
-              isOpen ? 'rotate-180' : ''
-            }`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-          </svg>
-        </div>
-      </button>
+          </div>
 
-      {error && <p className="text-red-500 text-xs font-medium ml-2 mt-1.5">{error}</p>}
+          <div className="flex items-center gap-2 shrink-0">
+            {totalDays > 0 && (
+              <span className="font-mono px-2.5 py-0.5 rounded-full bg-matcha-deep text-white text-xs font-semibold">
+                {totalDays} {totalDays === 1 ? 'day' : 'days'}
+              </span>
+            )}
+            <svg
+              className={`w-4 h-4 text-ink-muted transition-transform duration-200 ${
+                isOpen ? 'rotate-180' : ''
+              }`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+        </button>
+      )}
+
+      {!hideTrigger && error && <p className="text-persimmon text-xs font-medium ml-2 mt-1.5">{error}</p>}
 
       {/* Interactive Range Calendar Popover */}
       {isOpen && (
-        <div className="mt-2 bg-paper-card rounded-2xl shadow-xl border border-leaf-rule p-4 animate-fade-in">
+        <div className={`${hideTrigger ? '' : 'mt-2'} bg-paper-card rounded-2xl shadow-xl border border-matcha-deep/30 p-4 animate-fade-in`}>
           {/* Month Header */}
           <div className="flex items-center justify-between mb-3">
             <button
