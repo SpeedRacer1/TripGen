@@ -551,12 +551,6 @@ export const TripForm: React.FC<TripFormProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-6 lg:gap-x-11 lg:gap-y-6 items-start animate-fade-in-up">
       {/* 1. Editorial Masthead (Top on mobile & top-left on desktop) */}
       <div className="order-1 lg:order-none lg:col-span-5 lg:col-start-1 lg:row-start-1 space-y-2.5">
-        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-matcha-deep font-semibold flex items-center gap-2">
-          <span>TRIPGEN</span>
-          <span className="text-persimmon font-bold">/</span>
-          <span className="text-ink-muted">VERIFIED ROUTES</span>
-        </p>
-
         <h1
           data-testid="trip-form-heading"
           className="font-sans font-semibold text-4xl sm:text-[44px] lg:text-[48px] leading-[1.04] tracking-[-0.035em] text-ink-900"
