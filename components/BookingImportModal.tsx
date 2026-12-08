@@ -210,8 +210,8 @@ export const BookingImportModal: React.FC<BookingImportModalProps> = ({
               'Extract Trip Details'
             )}
           </button>
-          <p className="text-[11px] text-center text-navy-700/45">
-            Processed securely in memory — your files are never stored.
+          <p className="text-[11px] text-center text-navy-700/55 leading-relaxed">
+            Read transiently over HTTPS to extract dates &amp; cities — never stored or used to train our models. Feel free to crop out confirmation codes.
           </p>
         </div>
       </div>

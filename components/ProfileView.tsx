@@ -6,6 +6,8 @@ import { PassportStamp } from './PassportStamp';
 import { CheckIcon, SparkIcon } from './ds/EditorialIcons';
 import { SPRING_SNAPPY, SPRING_TACTILE } from './ds/motion';
 
+export type AuthPromptReason = 'save' | 'trip_two' | 'claim' | null;
+
 interface ProfileViewProps {
   currentUser: User | null;
   savedTrips: SavedTrip[];
@@ -27,6 +29,9 @@ interface ProfileViewProps {
   userSettings: UserSettings;
   setUserSettings: (next: UserSettings) => void;
   onSavePreferences: () => void;
+  authPromptReason?: AuthPromptReason;
+  pendingSaveAfterAuth?: boolean;
+  pendingTripDestination?: string | null;
 }
 
 const TASTE_CHIPS = [
@@ -67,6 +72,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   userSettings,
   setUserSettings,
   onSavePreferences,
+  authPromptReason = null,
+  pendingSaveAfterAuth = false,
+  pendingTripDestination = null,
 }) => {
   const prefersReduced = useReducedMotion();
   const [selectedStamp, setSelectedStamp] = useState<PassportStampData | null>(null);
@@ -154,7 +162,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-2 h-2 rounded-full bg-acid-mint shrink-0" aria-hidden="true" />
             <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-acid-mint truncate">
-              {currentUser ? 'PASSPORT' : 'SIGN IN'}
+              {currentUser
+                ? 'PASSPORT'
+                : authPromptReason === 'save'
+                ? 'SAVE & CONTINUE'
+                : authPromptReason === 'trip_two'
+                ? 'FREE BETA ACCOUNT'
+                : authPromptReason === 'claim'
+                ? 'CLAIM SHARED TRIP'
+                : 'SIGN IN'}
             </span>
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
@@ -164,13 +180,53 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {!currentUser ? (
           <div className="p-6 sm:p-8 space-y-5">
-            <div className="space-y-1">
+            {pendingSaveAfterAuth && (
+              <div className="rounded-2xl bg-acid-mint/75 border border-matcha-deep/20 px-4 py-3 text-xs sm:text-sm text-matcha-deep font-medium flex items-center gap-2">
+                <CheckIcon className="w-4 h-4 shrink-0" />
+                <span>
+                  {pendingTripDestination
+                    ? `Your ${pendingTripDestination} itinerary will be saved automatically as soon as you sign in.`
+                    : 'Your active itinerary will be saved automatically as soon as you sign in.'}
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
               <h3 className="text-xl sm:text-2xl font-sans font-semibold tracking-tight text-ink-900">
-                Sync your trips &amp; journal
+                {authPromptReason === 'save' && pendingTripDestination
+                  ? `Save your ${pendingTripDestination} itinerary`
+                  : authPromptReason === 'save'
+                  ? 'Save your itinerary'
+                  : authPromptReason === 'trip_two'
+                  ? 'Unlock unlimited trips — free in beta'
+                  : authPromptReason === 'claim'
+                  ? 'Claim & customize this shared trip'
+                  : 'Save routes, share links & plan your next trip'}
               </h3>
-              <p className="text-xs sm:text-sm text-ink-700">
-                Save itineraries, pin travel memories, and carry your dietary &amp; travel tastes into every trip.
+              <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
+                {authPromptReason === 'save'
+                  ? 'Sign in free and we will keep this route in your account so you can come back, share live links, and plan trip #2.'
+                  : authPromptReason === 'trip_two'
+                  ? 'Save your itineraries, share live links with travel companions, and plan your next getaway — free during Beta.'
+                  : authPromptReason === 'claim'
+                  ? 'Sign in free to save a copy to your account, pin favorites, and swap stops.'
+                  : 'Free in Beta. Keep your itineraries synced across devices, share live links, and carry your travel tastes into every trip.'}
               </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
+                <p className="font-semibold text-ink-900">Save routes</p>
+                <p className="text-ink-muted mt-0.5">Synced across web &amp; phone</p>
+              </div>
+              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
+                <p className="font-semibold text-ink-900">Share live links</p>
+                <p className="text-ink-muted mt-0.5">Send cards to co-travelers</p>
+              </div>
+              <div className="rounded-2xl bg-cream-canvas border border-leaf-rule p-3.5">
+                <p className="font-semibold text-ink-900">Plan trip #2+</p>
+                <p className="text-ink-muted mt-0.5">Free during Beta</p>
+              </div>
             </div>
 
             {authError && (

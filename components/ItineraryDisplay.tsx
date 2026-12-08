@@ -44,6 +44,7 @@ interface ItineraryDisplayProps {
     period: ActivityPeriod,
     activityIndex: number
   ) => void;
+  isSignedIn?: boolean;
   onReplaceActivity?: (
     optionIndex: number,
     dayIndex: number,
@@ -283,6 +284,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   onGenerateOption2,
   onTogglePin,
   onReplaceActivity,
+  isSignedIn = true,
 }) => {
   const prefersReduced = useReducedMotion();
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
@@ -1029,6 +1031,25 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Moment-of-Value Sign-In Strip (Signed-Out Guests Only) */}
+          {!isSignedIn && !isSaved && !isStreaming && (
+            <div className="no-print relative z-10 border-t border-dashed border-leaf-rule bg-matcha-inset/60 px-5 sm:px-7 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-ink-700">
+                <span className="w-2 h-2 rounded-full bg-matcha-deep shrink-0" aria-hidden="true" />
+                <span>
+                  <strong className="text-ink-900">Keep this route?</strong> Sign in free to save it, share live links, and plan your next trip.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onSave}
+                className="min-h-[44px] px-4 py-2 rounded-full bg-persimmon hover:bg-persimmon-hover text-white text-xs font-semibold transition-colors shrink-0 self-start sm:self-auto shadow-xs"
+              >
+                Save Free →
+              </button>
+            </div>
+          )}
 
           {/* Quiet Typographic Section Jump Strip */}
           <div className="relative z-10 border-t border-dashed border-leaf-rule bg-cream-canvas/50 px-4 sm:px-7 py-1 flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
