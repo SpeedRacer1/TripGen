@@ -31,8 +31,7 @@ import {
 } from './ds/EditorialIcons';
 import { toIata } from '../utils/iata';
 import {
-  getCachedCityVisual,
-  resolveCityVisual,
+  getCityIllustrationUrl,
   ROUTE_SEGMENT_PALETTE,
 } from '../utils/cityIllustrations';
 
@@ -500,7 +499,6 @@ export const TripForm: React.FC<TripFormProps> = ({
   const [dragLegIdx, setDragLegIdx] = useState<number | null>(null);
   const [dragOverLegIdx, setDragOverLegIdx] = useState<number | null>(null);
   const [trashActive, setTrashActive] = useState<boolean>(false);
-  const [resolvedVisuals, setResolvedVisuals] = useState<Record<string, string | null>>({});
   const [failedVisualUrls, setFailedVisualUrls] = useState<Record<string, boolean>>({});
   const legInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const prevLegCountRef = useRef<number>(computedLegs.length);
@@ -516,46 +514,8 @@ export const TripForm: React.FC<TripFormProps> = ({
     prevLegCountRef.current = computedLegs.length;
   }, [computedLegs.length]);
 
-  // Debounced accurate city visual lookup (curated gouache first, then Wikipedia place photo; never wrong/random city)
-  const activeCityKey = isMultiCity
-    ? computedLegs.map((l) => l.destination.trim()).join('|')
-    : formData.destination.trim();
-
-  useEffect(() => {
-    const names = activeCityKey
-      .split('|')
-      .map((n) => n.trim())
-      .filter((n) => n.length >= 2);
-    if (names.length === 0) return;
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      names.forEach((name) => {
-        const key = name.toLowerCase();
-        const cached = getCachedCityVisual(name);
-        if (cached !== undefined) {
-          setResolvedVisuals((prev) => (prev[key] === cached ? prev : { ...prev, [key]: cached }));
-          return;
-        }
-        resolveCityVisual(name, controller.signal).then((url) => {
-          if (!controller.signal.aborted) {
-            setResolvedVisuals((prev) => (prev[key] === url ? prev : { ...prev, [key]: url }));
-          }
-        });
-      });
-    }, 380);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [activeCityKey]);
-
   const getCityVisualUrl = (cityName: string): string | null => {
-    const trimmed = (cityName || '').trim();
-    if (trimmed.length < 2) return null;
-    const cached = getCachedCityVisual(trimmed);
-    const candidate = cached !== undefined ? cached : resolvedVisuals[trimmed.toLowerCase()] ?? null;
+    const candidate = getCityIllustrationUrl(cityName);
     if (!candidate || failedVisualUrls[candidate]) return null;
     return candidate;
   };
@@ -851,13 +811,16 @@ export const TripForm: React.FC<TripFormProps> = ({
                     );
                   })()
                 ) : (
-                  /* Multi-city cards (verified city visual or clean editorial paper card) + drag-to-reorder + split bar */
+                  /* Multi-city cards (curated/CDN gouache illustration or Editorial Luggage-Tag fallback) */
                   <>
                     <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5">
                       {computedLegs.map((leg, idx) => {
                         const tone = ROUTE_SEGMENT_PALETTE[idx % ROUTE_SEGMENT_PALETTE.length];
                         const legVisual = getCityVisualUrl(leg.destination);
                         const hasVisual = Boolean(legVisual);
+                        const legCode = leg.destination.trim()
+                          ? toIata(leg.destination, '')
+                          : '';
                         const isDragging = dragLegIdx === idx;
                         const isDragOver = dragOverLegIdx === idx && dragLegIdx !== idx;
                         const dateStr =
@@ -899,17 +862,25 @@ export const TripForm: React.FC<TripFormProps> = ({
                               setDragOverLegIdx(null);
                               setTrashActive(false);
                             }}
+                            style={
+                              hasVisual
+                                ? undefined
+                                : {
+                                    background: tone.cardGrad,
+                                    borderColor: tone.cardBorder,
+                                  }
+                            }
                             className={`group relative flex-1 min-w-[128px] h-24 rounded-2xl overflow-hidden cursor-grab active:cursor-grabbing transition-all ${
                               hasVisual
                                 ? 'shadow-sm'
-                                : 'bg-paper-card border border-leaf-rule focus-within:border-matcha-deep'
+                                : 'border focus-within:ring-2 focus-within:ring-matcha-deep/35'
                             } ${isDragging ? 'opacity-45 scale-[0.97]' : ''} ${
                               isDragOver
                                 ? 'ring-2 ring-matcha-deep ring-offset-2 -translate-y-0.5'
                                 : ''
                             }`}
                           >
-                            {legVisual && (
+                            {legVisual ? (
                               <>
                                 <img
                                   src={legVisual}
@@ -928,6 +899,58 @@ export const TripForm: React.FC<TripFormProps> = ({
                                   }}
                                 />
                               </>
+                            ) : (
+                              /* Warm Editorial Luggage-Tag Texture + IATA Watermark */
+                              <>
+                                <svg
+                                  aria-hidden="true"
+                                  viewBox="0 0 240 120"
+                                  fill="none"
+                                  preserveAspectRatio="xMidYMid slice"
+                                  className="absolute inset-0 w-full h-full pointer-events-none select-none opacity-[0.16]"
+                                >
+                                  <path
+                                    d="M-20 95 C 35 65, 80 115, 145 78 C 195 50, 225 75, 260 45"
+                                    stroke={tone.cardStroke}
+                                    strokeWidth="1.2"
+                                  />
+                                  <path
+                                    d="M-15 72 C 45 40, 95 92, 160 55 C 205 30, 235 55, 265 25"
+                                    stroke={tone.cardStroke}
+                                    strokeWidth="1.2"
+                                  />
+                                  <path
+                                    d="M-10 48 C 55 18, 108 68, 175 30 C 215 8, 240 28, 265 8"
+                                    stroke={tone.cardStroke}
+                                    strokeWidth="1.2"
+                                  />
+                                  <circle
+                                    cx="192"
+                                    cy="36"
+                                    r="24"
+                                    stroke={tone.cardStroke}
+                                    strokeWidth="1"
+                                    strokeDasharray="3 3"
+                                  />
+                                </svg>
+                                {legCode ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none select-none absolute top-2 right-3 font-mono text-2xl font-bold tracking-tight"
+                                    style={{ color: tone.cardStroke, opacity: 0.16 }}
+                                  >
+                                    {legCode}
+                                  </span>
+                                ) : (
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none select-none absolute top-2.5 right-3 font-mono text-[11px] font-semibold uppercase tracking-[0.14em]"
+                                    style={{ color: tone.cardStroke, opacity: 0.38 }}
+                                  >
+                                    STOP {idx + 1}
+                                  </span>
+                                )}
+                              </>
                             )}
 
                             {/* Day pill with tiny segment color dot */}
@@ -936,7 +959,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                                 className={`absolute top-2 left-2 z-10 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
                                   hasVisual
                                     ? 'bg-paper-card/90 backdrop-blur-sm text-ink-900 shadow-sm'
-                                    : 'bg-cream-canvas text-ink-900 border border-leaf-rule/70'
+                                    : 'bg-paper-card/80 backdrop-blur-sm text-ink-900'
                                 }`}
                               >
                                 <span
@@ -947,7 +970,7 @@ export const TripForm: React.FC<TripFormProps> = ({
                               </span>
                             )}
 
-                            {/* Hover/focus floating subtle remove control (44px touch target) */}
+                            {/* Hover-only subtle floating remove control (44px touch target) */}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -955,13 +978,13 @@ export const TripForm: React.FC<TripFormProps> = ({
                                 handleRemoveLeg(idx);
                               }}
                               aria-label={`Remove stop ${idx + 1}${leg.destination ? ` (${leg.destination})` : ''}`}
-                              className="absolute top-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-start justify-end p-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
+                              className="absolute top-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-start justify-end p-2 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                             >
                               <span
                                 className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${
                                   hasVisual
                                     ? 'bg-ink-900/55 backdrop-blur-sm text-white hover:bg-persimmon'
-                                    : 'bg-ink-900 text-white hover:bg-persimmon'
+                                    : 'bg-ink-900/75 text-white hover:bg-persimmon'
                                 }`}
                               >
                                 −
@@ -979,10 +1002,10 @@ export const TripForm: React.FC<TripFormProps> = ({
                                 onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
                                 placeholder={idx === 0 ? 'First city' : 'Next city...'}
                                 aria-label={`Stop ${idx + 1} city`}
-                                className={`w-full bg-transparent font-sans font-semibold text-sm leading-tight outline-none truncate ${
+                                className={`w-full bg-transparent font-sans font-semibold text-sm leading-tight outline-none capitalize truncate ${
                                   hasVisual
                                     ? 'text-white placeholder:text-white/75 drop-shadow-sm'
-                                    : 'text-ink-900 placeholder:font-normal placeholder:text-ink-muted'
+                                    : 'text-ink-900 placeholder:normal-case placeholder:font-normal placeholder:text-ink-muted'
                                 }`}
                               />
                               {dateStr && (

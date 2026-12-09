@@ -2,20 +2,51 @@ export interface RouteSegmentTone {
   bg: string;
   soft: string;
   text: string;
+  cardGrad: string;
+  cardStroke: string;
+  cardBorder: string;
 }
 
 export const ROUTE_SEGMENT_PALETTE: RouteSegmentTone[] = [
-  { bg: '#166534', soft: '#D7F5DF', text: '#166534' }, // Matcha Deep
-  { bg: '#FF4B1F', soft: '#FFE9E2', text: '#FF4B1F' }, // Persimmon
-  { bg: '#B45309', soft: '#FEF3C7', text: '#B45309' }, // Warm Amber
-  { bg: '#1E3A5F', soft: '#DBEAFE', text: '#1E3A5F' }, // Editorial Slate
+  {
+    bg: '#166534',
+    soft: '#D7F5DF',
+    text: '#166534',
+    cardGrad: 'linear-gradient(135deg, #F3F8EF 0%, #DFECD7 100%)',
+    cardStroke: '#166534',
+    cardBorder: 'rgba(22, 101, 52, 0.18)',
+  },
+  {
+    bg: '#FF4B1F',
+    soft: '#FFE9E2',
+    text: '#FF4B1F',
+    cardGrad: 'linear-gradient(135deg, #FDF5F0 0%, #F9E2D6 100%)',
+    cardStroke: '#C9320C',
+    cardBorder: 'rgba(201, 50, 12, 0.18)',
+  },
+  {
+    bg: '#B45309',
+    soft: '#FEF3C7',
+    text: '#B45309',
+    cardGrad: 'linear-gradient(135deg, #FDF9EE 0%, #F5E6C4 100%)',
+    cardStroke: '#92400E',
+    cardBorder: 'rgba(180, 83, 9, 0.18)',
+  },
+  {
+    bg: '#1E3A5F',
+    soft: '#DBEAFE',
+    text: '#1E3A5F',
+    cardGrad: 'linear-gradient(135deg, #F2F5F9 0%, #DCE6F2 100%)',
+    cardStroke: '#1E3A5F',
+    cardBorder: 'rgba(30, 58, 95, 0.18)',
+  },
 ];
 
 /**
- * Strict exact-match table for bespoke mid-century gouache illustrations.
- * Never returns a mismatched city illustration for an unrelated destination.
+ * Exact-match bundled mid-century gouache editorial illustrations.
+ * Never returns another city's artwork for an unrelated destination.
  */
-const EXACT_CURATED_ILLUSTRATIONS: Record<string, string> = {
+const BUNDLED_ILLUSTRATIONS: Record<string, string> = {
   lisbon: '/illustrations/lisbon.jpg',
   lisboa: '/illustrations/lisbon.jpg',
   porto: '/illustrations/porto.jpg',
@@ -28,131 +59,61 @@ const EXACT_CURATED_ILLUSTRATIONS: Record<string, string> = {
   roma: '/illustrations/rome.jpg',
 };
 
-const COMMON_CITY_ALIASES: Record<string, string> = {
-  vegas: 'Las Vegas',
-  nyc: 'New York City',
-  sf: 'San Francisco',
-  la: 'Los Angeles',
-  dc: 'Washington, D.C.',
-  philly: 'Philadelphia',
-  nola: 'New Orleans',
-  cdmx: 'Mexico City',
-  rio: 'Rio de Janeiro',
+const CITY_SLUG_ALIASES: Record<string, string> = {
+  vegas: 'las-vegas',
+  nyc: 'new-york',
+  'new york city': 'new-york',
+  sf: 'san-francisco',
+  la: 'los-angeles',
+  cdmx: 'mexico-city',
+  rio: 'rio-de-janeiro',
+  belgium: 'brussels',
+  lisboa: 'lisbon',
+  sevilla: 'seville',
+  roma: 'rome',
 };
 
-// In-memory cache (no localStorage/sessionStorage)
-const visualCache = new Map<string, string | null>();
-
-function normalizeQuery(raw: string): string {
-  return (raw || '')
+export function toCitySlug(raw: string): string {
+  const base = (raw || '')
     .trim()
     .split(',')[0]
     .trim()
     .toLowerCase();
-}
-
-function isUsablePhotoUrl(url?: string): url is string {
-  if (!url) return false;
-  const lower = url.toLowerCase();
-  if (!lower.startsWith('https://')) return false;
-  // Skip vector maps, flags, and locator diagrams
-  if (
-    lower.endsWith('.svg') ||
-    lower.includes('.svg/') ||
-    lower.includes('flag_of_') ||
-    lower.includes('locator_map') ||
-    lower.includes('coat_of_arms') ||
-    lower.includes('seal_of_')
-  ) {
-    return false;
-  }
-  return true;
+  if (!base) return '';
+  if (CITY_SLUG_ALIASES[base]) return CITY_SLUG_ALIASES[base];
+  return base
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 /**
- * Synchronously returns a bespoke editorial illustration ONLY when the city
- * matches one of our curated illustrations exactly. Returns null otherwise.
+ * Pure editorial illustration resolver (Tier 1 bundled + Tier 2 CDN/Firebase Storage).
+ *
+ * When VITE_CITY_ILLUSTRATIONS_BASE_URL is configured (e.g. a Firebase Storage public bucket
+ * folder), new city illustrations uploaded there appear live immediately with zero PRs or redeploys.
+ * If an image doesn't exist yet (404) or no base URL is set, the UI renders the warm
+ * Editorial Luggage-Tag fallback card.
  */
-export function getCuratedCityIllustration(cityName: string): string | null {
-  const key = normalizeQuery(cityName);
-  if (!key) return null;
-  return EXACT_CURATED_ILLUSTRATIONS[key] || null;
-}
+export function getCityIllustrationUrl(cityName: string): string | null {
+  const slug = toCitySlug(cityName);
+  if (!slug || slug.length < 2) return null;
 
-/**
- * Returns a cached visual (curated illustration or previously resolved place photo)
- * synchronously if available, or undefined if not yet resolved.
- */
-export function getCachedCityVisual(cityName: string): string | null | undefined {
-  const key = normalizeQuery(cityName);
-  if (!key) return null;
-  const curated = EXACT_CURATED_ILLUSTRATIONS[key];
-  if (curated) return curated;
-  if (visualCache.has(key)) return visualCache.get(key) ?? null;
-  return undefined;
-}
-
-/**
- * Resolves a real visual for any destination worldwide:
- * 1. Exact curated gouache illustration (instant, offline)
- * 2. In-memory cache
- * 3. Wikipedia REST summary thumbnail (free, CORS-enabled, covers virtually every city/country)
- * 4. Wikipedia pageimages search fallback
- * Returns null if no accurate visual is found (card renders cleanly as typographic B1 style).
- */
-export async function resolveCityVisual(
-  cityName: string,
-  signal?: AbortSignal
-): Promise<string | null> {
-  const key = normalizeQuery(cityName);
-  if (!key || key.length < 2) return null;
-
-  const curated = EXACT_CURATED_ILLUSTRATIONS[key];
-  if (curated) return curated;
-
-  if (visualCache.has(key)) {
-    return visualCache.get(key) ?? null;
+  if (BUNDLED_ILLUSTRATIONS[slug]) {
+    return BUNDLED_ILLUSTRATIONS[slug];
   }
 
-  const lookupTerm = COMMON_CITY_ALIASES[key] || cityName.trim();
+  const cdnBase = (
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_CITY_ILLUSTRATIONS_BASE_URL || ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
 
-  try {
-    // 1. Direct Wikipedia REST summary lookup
-    const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(lookupTerm)}`;
-    const summaryRes = await fetch(summaryUrl, { signal });
-    if (summaryRes.ok) {
-      const data = await summaryRes.json();
-      if (data?.type === 'standard' && isUsablePhotoUrl(data?.thumbnail?.source)) {
-        // Upscale thumbnail width slightly for crisp retina cards
-        const src = data.thumbnail.source.replace(/\/\d+px-/, '/640px-');
-        visualCache.set(key, src);
-        return src;
-      }
-    }
-
-    // 2. Fallback: MediaWiki generator search with pageimages
-    const searchUrl =
-      `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-      `&gsrsearch=${encodeURIComponent(lookupTerm)}` +
-      `&gsrlimit=3&prop=pageimages&pithumbsize=640&format=json&origin=*`;
-    const searchRes = await fetch(searchUrl, { signal });
-    if (searchRes.ok) {
-      const data = await searchRes.json();
-      const pages = data?.query?.pages ? Object.values(data.query.pages) as Array<{ index?: number; thumbnail?: { source?: string } }> : [];
-      pages.sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
-      for (const page of pages) {
-        if (isUsablePhotoUrl(page?.thumbnail?.source)) {
-          visualCache.set(key, page.thumbnail.source);
-          return page.thumbnail.source;
-        }
-      }
-    }
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') {
-      return null;
-    }
+  if (cdnBase) {
+    return `${cdnBase}/${slug}.jpg`;
   }
 
-  visualCache.set(key, null);
   return null;
 }
