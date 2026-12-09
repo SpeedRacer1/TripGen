@@ -25,6 +25,8 @@ import {
   PinIcon,
   TrainIcon,
 } from './ds/EditorialIcons';
+import { getCityIllustrationUrl, ROUTE_SEGMENT_PALETTE } from '../utils/cityIllustrations';
+import { toIata } from '../utils/iata';
 
 interface ItineraryDisplayProps {
   data: GeneratedResponse;
@@ -273,7 +275,7 @@ const ActionButton: React.FC<{
 export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   data,
   formData,
-  onReset,
+  onReset: _onReset,
   onBack,
   onRefine,
   onSave,
@@ -300,6 +302,8 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   // Unified Day Selection (0..N-1 = Focused Day, null = All Days overview + full trip map)
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(0);
   const [hoveredStopIndex, setHoveredStopIndex] = useState<number | null>(null);
+  const [expandedStopIndex, setExpandedStopIndex] = useState<number>(0);
+  const [failedIllustrationUrls, setFailedIllustrationUrls] = useState<Record<string, boolean>>({});
 
   // Surgical Swap Modal state
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null);
@@ -328,6 +332,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   useEffect(() => {
     setSelectedDayIndex(0);
     setHoveredStopIndex(null);
+    setExpandedStopIndex(0);
   }, [selectedOptionIndex]);
 
   const selectedOption: TripOption = data.options[selectedOptionIndex] || data.options[0];
@@ -584,18 +589,19 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
     };
   }, [selectedOptionIndex, data, isStreaming, selectedDayIndex, formData.destination, schedule]);
 
-  // Lightweight hover emphasis on Leaflet pins without remounting the map
+  // Lightweight hover / active stop emphasis on Leaflet pins without remounting the map
   useEffect(() => {
+    const activePinIdx = hoveredStopIndex !== null ? hoveredStopIndex : expandedStopIndex;
     markersByStopRef.current.forEach(({ marker, baseZ }, stopIdx) => {
-      const isHovered = hoveredStopIndex === stopIdx;
-      marker.setZIndexOffset(isHovered ? 1200 : baseZ);
+      const isEmphasized = activePinIdx === stopIdx;
+      marker.setZIndexOffset(isEmphasized ? 1200 : baseZ);
       const el = marker.getElement();
       const inner = el?.querySelector('[data-pin-inner="true"]') as HTMLElement | null;
       if (inner) {
-        inner.style.transform = isHovered ? 'scale(1.12)' : 'scale(1)';
+        inner.style.transform = isEmphasized ? 'scale(1.14)' : 'scale(1)';
       }
     });
-  }, [hoveredStopIndex]);
+  }, [hoveredStopIndex, expandedStopIndex]);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -610,6 +616,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
   const handleSelectDay = (dayIdx: number | null, scrollToCourse = false) => {
     setSelectedDayIndex(dayIdx);
     setHoveredStopIndex(null);
+    setExpandedStopIndex(0);
     if (dayIdx !== null) {
       const pill = dayPillRefs.current[dayIdx];
       pill?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
@@ -834,19 +841,20 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
 
       <div className="space-y-8 animate-fade-in-up">
         {/* ========================================================= */}
-        {/* 1. EDITORIAL COVER HEADER + ACTIONS + DOSSIER STRIP       */}
+        {/* 1. BOARDING PASS HERO TILE (OPTION 2B-1A)                 */}
         {/* ========================================================= */}
         <header
           id="overview"
-          className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_12px_36px_-18px_rgba(16,26,18,0.10)] overflow-hidden"
+          className="relative bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_24px_54px_-30px_rgba(16,26,18,0.20)] overflow-visible"
         >
           {/* Top Matcha Deep Masthead Strip */}
-          <div className="bg-matcha-deep text-white px-4 sm:px-7 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="bg-matcha-deep text-white px-4 sm:px-6 py-2.5 rounded-t-3xl flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            {/* Left on desktop: Back + Route metadata + optional Edition I/II */}
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={onBack}
-                className="min-w-[44px] min-h-[44px] rounded-full bg-white/12 border border-white/15 text-white hover:bg-white hover:text-matcha-deep flex items-center justify-center shrink-0 transition-colors"
+                className="min-w-[44px] min-h-[44px] rounded-full bg-white/12 border border-white/20 text-white hover:bg-white hover:text-matcha-deep flex items-center justify-center shrink-0 transition-colors"
                 title="Back to Planner"
                 aria-label="Back to Planner"
               >
@@ -855,181 +863,217 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                 </svg>
               </button>
 
-              <div className="inline-flex items-center gap-1 bg-white/10 p-1 rounded-full overflow-x-auto no-scrollbar min-w-0">
-                {data.options.map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setSelectedOptionIndex(idx)}
-                    className={`whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-1.5 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all shrink-0 ${
-                      selectedOptionIndex === idx
-                        ? 'bg-paper-card text-matcha-deep shadow-sm'
-                        : 'text-white/85 hover:text-white'
-                    }`}
-                  >
-                    Edition {idx === 0 ? 'I' : 'II'}
-                  </button>
-                ))}
-
-                {data.options.length === 1 && onGenerateOption2 && (
-                  <button
-                    type="button"
-                    onClick={onGenerateOption2}
-                    disabled={isStreaming || isGeneratingOption2}
-                    className="whitespace-nowrap min-h-[44px] px-3.5 sm:px-4 py-1.5 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all border border-dashed border-acid-mint/60 text-acid-mint hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
-                  >
-                    {isGeneratingOption2 ? (
-                      <>
-                        <span className="inline-block w-3 h-3 rounded-full border-2 border-acid-mint border-t-transparent animate-spin" />
-                        Composing Edition II...
-                      </>
-                    ) : (
-                      '+ Edition II'
-                    )}
-                  </button>
+              {/* Desktop inline route metadata & Edition switcher */}
+              <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] uppercase tracking-[0.14em] font-semibold min-w-0">
+                {formData.legs && formData.legs.length >= 2 ? (
+                  <span className="text-acid-mint truncate">
+                    {formData.legs.map((l) => toIata(l.destination, l.destination.slice(0, 3).toUpperCase())).join(' → ')}
+                  </span>
+                ) : (
+                  formData.destination && (
+                    <span className="text-acid-mint truncate">{formData.destination}</span>
+                  )
+                )}
+                {dateRangeLabel && (
+                  <>
+                    <span className="opacity-40" aria-hidden="true">·</span>
+                    <span className="text-white/95 whitespace-nowrap">{dateRangeLabel}</span>
+                  </>
+                )}
+                {(formData.pace || formData.budget) && (
+                  <>
+                    <span className="opacity-40" aria-hidden="true">·</span>
+                    <span className="text-white/85 whitespace-nowrap">
+                      {[formData.pace, formData.budget ? budgetSymbol : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </>
                 )}
               </div>
+
+              {/* Show compact Edition I / II switcher only once Edition II exists (desktop) */}
+              {data.options.length >= 2 && (
+                <div className="hidden sm:inline-flex items-center gap-0.5 bg-white/12 border border-white/20 p-0.5 rounded-full shrink-0 ml-1">
+                  {data.options.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedOptionIndex(idx)}
+                      className={`min-h-[34px] px-3 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
+                        selectedOptionIndex === idx
+                          ? 'bg-paper-card text-matcha-deep shadow-xs'
+                          : 'text-white/85 hover:text-white'
+                      }`}
+                    >
+                      Ed. {idx === 0 ? 'I' : 'II'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={onReset}
-              className="min-h-[44px] px-2.5 sm:px-3 shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-acid-mint hover:text-white transition-colors"
-            >
-              <span className="sm:hidden">Reset</span>
-              <span className="hidden sm:inline">Reset Planner</span>
-            </button>
-          </div>
+            {/* Clean Right Actions (+ Edition II tucked inside ···) */}
+            <div className="relative shrink-0">
+              <div
+                data-testid="itinerary-actions"
+                data-streaming={isStreaming ? 'true' : 'false'}
+                className="flex items-center gap-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={onSave}
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
+                  className={`min-h-[44px] px-3.5 sm:px-4 rounded-full font-mono text-[11px] uppercase tracking-[0.12em] font-semibold transition-colors inline-flex items-center gap-1.5 disabled:opacity-45 ${
+                    isSaved
+                      ? 'bg-persimmon hover:bg-persimmon-hover text-white shadow-xs'
+                      : 'bg-white/12 hover:bg-white/20 border border-white/20 text-white'
+                  }`}
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
+                  <span>{isSaved ? 'Saved' : 'Save'}</span>
+                </button>
 
-          <div className="relative z-10 p-5 sm:px-7 sm:py-6 space-y-4">
-            {/* Hero Title & Segmented Action Rail */}
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 lg:gap-8">
-              <div className="space-y-2 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] uppercase tracking-[0.13em] font-semibold">
-                  {formData.legs && formData.legs.length >= 2 ? (
-                    <span className="inline-flex flex-wrap items-center gap-1.5 text-matcha-deep">
-                      {formData.legs.map((leg, i) => (
-                        <React.Fragment key={`${leg.destination}-${i}`}>
-                          {i > 0 && <span className="text-persimmon">→</span>}
-                          <span>
-                            {leg.destination} ({leg.days}d)
-                          </span>
-                        </React.Fragment>
-                      ))}
-                    </span>
-                  ) : (
-                    formData.destination && (
-                      <span className="text-matcha-deep">{formData.destination}</span>
-                    )
-                  )}
-                  {dateRangeLabel && (
-                    <>
-                      <span className="text-leaf-rule">·</span>
-                      <span className="text-ink-muted">{dateRangeLabel}</span>
-                    </>
-                  )}
-                  {(formData.pace || formData.budget) && (
-                    <>
-                      <span className="text-leaf-rule">·</span>
-                      <span className="text-ink-muted">
-                        {[formData.pace, formData.budget ? budgetSymbol : null]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  disabled={isStreaming}
+                  title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
+                  onClick={() => {
+                    setShowMoreActions(false);
+                    setShowShareModal(true);
+                  }}
+                  className="min-h-[44px] px-3.5 sm:px-4 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 font-mono text-[11px] uppercase tracking-[0.12em] font-semibold text-white transition-colors inline-flex items-center gap-1.5 disabled:opacity-45"
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                  </svg>
+                  <span>Share</span>
+                </button>
 
-                <h1 className="text-2xl sm:text-[32px] font-sans font-semibold text-ink-900 tracking-tight leading-[1.15]">
-                  {selectedOption.tripTitle}
-                </h1>
-                <p className="text-sm text-ink-700 font-sans leading-relaxed">
-                  {selectedOption.summary}
-                </p>
+                <button
+                  type="button"
+                  disabled={isStreaming}
+                  onClick={() => setShowMoreActions((v) => !v)}
+                  aria-label="More itinerary actions"
+                  aria-expanded={showMoreActions}
+                  title="Compare Edition II, refine, or export itinerary"
+                  className="min-w-[44px] min-h-[44px] rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center transition-colors disabled:opacity-45"
+                >
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.75" />
+                    <circle cx="12" cy="12" r="1.75" />
+                    <circle cx="19" cy="12" r="1.75" />
+                  </svg>
+                </button>
               </div>
 
-              {/* Compact Segmented Action Bar */}
-              <div className="relative self-start shrink-0">
-                <div
-                  data-testid="itinerary-actions"
-                  data-streaming={isStreaming ? 'true' : 'false'}
-                  className="inline-flex items-center rounded-full bg-cream-canvas border border-leaf-rule p-1 gap-0.5"
-                >
-                  <ActionButton
-                    active={isSaved}
-                    disabled={isStreaming}
-                    title={isStreaming ? 'Available once itinerary finishes generating' : isSaved ? 'Saved' : 'Save itinerary'}
-                    icon={
-                      <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                      </svg>
-                    }
-                    label={isSaved ? 'Saved' : 'Save'}
-                    onClick={onSave}
-                  />
-                  <ActionButton
-                    disabled={isStreaming}
-                    title={isStreaming ? 'Available once itinerary finishes generating' : 'Share itinerary'}
-                    icon={
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                      </svg>
-                    }
-                    label="Share"
+              {showMoreActions && !isStreaming && (
+                <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-paper-card border border-leaf-rule shadow-[0_16px_38px_-16px_rgba(16,26,18,0.28)] p-1.5 z-30 text-ink-900 animate-fade-in">
+                  {data.options.length === 1 && onGenerateOption2 && (
+                    <button
+                      type="button"
+                      disabled={isGeneratingOption2}
+                      onClick={() => {
+                        setShowMoreActions(false);
+                        onGenerateOption2();
+                      }}
+                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center justify-between gap-2 transition-colors disabled:opacity-50"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {isGeneratingOption2 ? (
+                          <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-matcha-deep border-t-transparent animate-spin" />
+                        ) : (
+                          <span className="text-matcha-deep font-mono font-bold">+</span>
+                        )}
+                        <span>{isGeneratingOption2 ? 'Composing Edition II...' : 'Generate Edition II'}</span>
+                      </span>
+                      <span className="font-mono text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-acid-mint text-matcha-deep font-semibold">
+                        Compare
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
                     onClick={() => {
                       setShowMoreActions(false);
-                      setShowShareModal(true);
+                      setShowRefineModal(true);
                     }}
-                  />
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
+                  >
+                    <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                    </svg>
+                    <span>Refine Itinerary</span>
+                  </button>
                   <button
                     type="button"
-                    disabled={isStreaming}
-                    onClick={() => setShowMoreActions((v) => !v)}
-                    aria-label="More itinerary actions"
-                    aria-expanded={showMoreActions}
-                    title="Refine or export itinerary"
-                    className="min-w-[44px] min-h-[44px] px-3 rounded-full text-ink-700 hover:text-ink-900 hover:bg-paper-card flex items-center justify-center transition-colors disabled:opacity-40"
+                    onClick={() => {
+                      setShowMoreActions(false);
+                      handleExportExcel();
+                    }}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
                   >
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                      <circle cx="5" cy="12" r="1.75" />
-                      <circle cx="12" cy="12" r="1.75" />
-                      <circle cx="19" cy="12" r="1.75" />
+                    <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
+                    <span>Export Excel</span>
                   </button>
                 </div>
+              )}
+            </div>
 
-                {showMoreActions && !isStreaming && (
-                  <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-paper-card border border-leaf-rule shadow-[0_14px_34px_-16px_rgba(16,26,18,0.24)] p-1.5 z-30 animate-fade-in">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMoreActions(false);
-                        setShowRefineModal(true);
-                      }}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
-                    >
-                      <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                      </svg>
-                      <span>Refine Itinerary</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMoreActions(false);
-                        handleExportExcel();
-                      }}
-                      className="w-full min-h-[44px] px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-ink-900 hover:bg-matcha-inset flex items-center gap-2.5 transition-colors"
-                    >
-                      <svg className="w-4 h-4 text-matcha-deep shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                      </svg>
-                      <span>Export Excel</span>
-                    </button>
-                  </div>
+            {/* Mobile-only clean second row for route metadata & optional Edition I/II */}
+            <div className="sm:hidden w-full pt-1.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] uppercase tracking-[0.12em] font-semibold">
+                {formData.legs && formData.legs.length >= 2 ? (
+                  <span className="text-acid-mint">
+                    {formData.legs.map((l) => toIata(l.destination, l.destination.slice(0, 3).toUpperCase())).join(' → ')}
+                  </span>
+                ) : (
+                  formData.destination && (
+                    <span className="text-acid-mint">{formData.destination}</span>
+                  )
+                )}
+                {dateRangeLabel && (
+                  <>
+                    <span className="opacity-40" aria-hidden="true">·</span>
+                    <span className="text-white/95">{dateRangeLabel}</span>
+                  </>
                 )}
               </div>
+
+              {data.options.length >= 2 && (
+                <div className="inline-flex items-center gap-0.5 bg-white/12 border border-white/20 p-0.5 rounded-full shrink-0">
+                  {data.options.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedOptionIndex(idx)}
+                      className={`min-h-[30px] px-2.5 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
+                        selectedOptionIndex === idx
+                          ? 'bg-paper-card text-matcha-deep shadow-xs'
+                          : 'text-white/85'
+                      }`}
+                    >
+                      Ed. {idx === 0 ? 'I' : 'II'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+          </div>
+
+          {/* Editorial Title & Description */}
+          <div className="relative z-10 px-5 sm:px-7 py-5 bg-cream-canvas/35 space-y-2">
+            <h1 className="text-2xl sm:text-[32px] font-sans font-semibold text-ink-900 tracking-[-0.03em] leading-[1.12]">
+              {selectedOption.tripTitle}
+            </h1>
+            {selectedOption.summary && (
+              <p className="text-sm text-ink-700 font-sans leading-relaxed max-w-3xl">
+                {selectedOption.summary}
+              </p>
+            )}
           </div>
 
           {/* Moment-of-Value Sign-In Strip (Signed-Out Guests Only) */}
@@ -1051,529 +1095,474 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
             </div>
           )}
 
+          {/* Signature Homepage Perforated Tear-Off Divider */}
+          <div className="relative flex items-center bg-paper-card overflow-hidden" aria-hidden="true">
+            <span className="w-3.5 h-5 -ml-2 rounded-r-full bg-cream-canvas border-r border-y border-leaf-rule shrink-0" />
+            <div className="flex-1 border-t border-dashed border-leaf-rule mx-2" />
+            <span className="w-3.5 h-5 -mr-2 rounded-l-full bg-cream-canvas border-l border-y border-leaf-rule shrink-0" />
+          </div>
+
           {/* Quiet Typographic Section Jump Strip */}
-          <div className="relative z-10 border-t border-dashed border-leaf-rule bg-cream-canvas/50 px-4 sm:px-7 py-1 flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => scrollToSection('visual-log')}
-              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
-            >
-              Highlights ({uniqueHighlights.length})
-            </button>
-            <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => scrollToSection('accommodations')}
-              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
-            >
-              Stays ({selectedOption.accommodations?.length || 0})
-            </button>
-            <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => scrollToSection('essentials')}
-              className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
-            >
-              Conditions &amp; Notes
-            </button>
-            {(selectedOption.resources?.length || 0) > 0 && (
-              <>
-                <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('resources')}
-                  className="min-h-[44px] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
-                >
-                  Guides ({selectedOption.resources?.length || 0})
-                </button>
-              </>
+          <div className="relative z-10 bg-paper-card rounded-b-3xl px-4 sm:px-7 py-1 flex items-center justify-between gap-3 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => scrollToSection('daily-log')}
+                className="min-h-[44px] px-2.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
+              >
+                Route
+              </button>
+              <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => scrollToSection('visual-log')}
+                className="min-h-[44px] px-2.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
+              >
+                Highlights ({uniqueHighlights.length})
+              </button>
+              <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => scrollToSection('accommodations')}
+                className="min-h-[44px] px-2.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
+              >
+                Stays ({selectedOption.accommodations?.length || 0})
+              </button>
+              <span className="text-leaf-rule text-xs shrink-0" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => scrollToSection('essentials')}
+                className="min-h-[44px] px-2.5 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted hover:text-matcha-deep whitespace-nowrap shrink-0 transition-colors"
+              >
+                Notes &amp; Guides
+              </button>
+            </div>
+
+            {formData.travelers?.count > 0 && (
+              <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted shrink-0">
+                {formData.travelers.count}{' '}
+                {formData.travelers.count === 1 ? 'Traveler' : 'Travelers'}
+              </span>
             )}
           </div>
         </header>
 
         {/* ========================================================= */}
-        {/* 2. UNIFIED TIMETABLE RAIL + A1 SPLIT-VIEW                 */}
+        {/* 2. 50/50 SPLIT ROUTE BOARD + PRESERVED STICKY SIDE MAP    */}
         {/* ========================================================= */}
-        <section id="daily-log" className="space-y-5 scroll-mt-24">
-          {/* Unified Segmented Timetable Rail */}
-          <div className="bg-paper-card border border-leaf-rule rounded-2xl p-1.5 shadow-sm flex items-center gap-1.5">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => handleSelectDay(null)}
-                className={`relative shrink-0 min-h-[46px] px-4 py-2 rounded-xl font-mono text-xs font-semibold uppercase tracking-wider transition-colors ${
-                  selectedDayIndex === null
-                    ? 'text-white'
-                    : 'text-ink-900 hover:bg-cream-canvas'
-                }`}
-              >
-                {selectedDayIndex === null && (
-                  <motion.span
-                    layoutId="itinerary-active-day-pill"
-                    transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-xl bg-matcha-deep shadow-sm"
-                  />
-                )}
-                <span className="relative z-10">All {schedule.length}d</span>
-              </button>
-
-              <span className="w-px h-6 bg-leaf-rule shrink-0 mx-0.5" aria-hidden="true" />
-
-              {schedule.map((day, idx) => {
-                const city = dayCityMap[idx];
-                const prevCity = idx > 0 ? dayCityMap[idx - 1] : null;
-                const isCityTransition = Boolean(idx > 0 && city && city !== prevCity);
-                const active = selectedDayIndex === idx;
-                const shortDate = formatShortDate(day.date);
-                const subLabel = [city ? city.toUpperCase() : null, shortDate || null]
-                  .filter(Boolean)
-                  .join(' · ');
-
-                return (
-                  <React.Fragment key={`${day.day}-${idx}`}>
-                    {isCityTransition && (
-                      <span
-                        className="w-px h-6 bg-persimmon/45 shrink-0 mx-0.5"
+        <section id="daily-log" className="scroll-mt-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* LEFT COLUMN: Single Editorial Folio with Borderless Day Track + Bordered Manifest */}
+            <div className="lg:col-span-6 min-w-0 bg-paper-card rounded-3xl border border-leaf-rule shadow-[0_24px_54px_-30px_rgba(16,26,18,0.18)] p-4 sm:p-6 space-y-5">
+              {/* Borderless Matcha-Inset Day Pill Track */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-matcha-inset max-w-full overflow-x-auto no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectDay(null)}
+                    className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+                      selectedDayIndex === null
+                        ? 'text-white'
+                        : 'text-ink-700 hover:text-ink-900'
+                    }`}
+                  >
+                    {selectedDayIndex === null && (
+                      <motion.span
+                        layoutId="itinerary-active-day-pill"
+                        transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
                         aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-matcha-deep shadow-xs"
                       />
                     )}
-                    <button
-                      ref={(el) => {
-                        dayPillRefs.current[idx] = el;
-                      }}
-                      type="button"
-                      onClick={() => handleSelectDay(idx)}
-                      className={`relative shrink-0 min-h-[46px] px-3.5 sm:px-4 py-1.5 rounded-xl transition-colors flex flex-col items-start justify-center ${
-                        active
-                          ? 'text-white'
-                          : 'text-ink-900 hover:bg-cream-canvas'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="itinerary-active-day-pill"
-                          transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
-                          aria-hidden="true"
-                          className="absolute inset-0 rounded-xl bg-matcha-deep shadow-sm"
-                        />
-                      )}
-                      {subLabel && (
-                        <span
-                          className={`relative z-10 font-mono text-[10px] uppercase tracking-[0.11em] leading-none font-semibold transition-colors ${
-                            active
-                              ? 'text-acid-mint'
-                              : isCityTransition
-                              ? 'text-persimmon'
-                              : 'text-ink-muted'
-                          }`}
-                        >
-                          {subLabel}
+                    <span className="relative z-10">All {schedule.length}d</span>
+                  </button>
+
+                  {schedule.map((day, idx) => {
+                    const active = selectedDayIndex === idx;
+                    const shortDate = formatShortDate(day.date);
+                    return (
+                      <button
+                        key={`${day.day}-${idx}`}
+                        ref={(el) => {
+                          dayPillRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        onClick={() => handleSelectDay(idx)}
+                        className={`relative shrink-0 min-h-[40px] px-3.5 rounded-full font-mono text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                          active ? 'text-white' : 'text-ink-700 hover:text-ink-900'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="itinerary-active-day-pill"
+                            transition={prefersReduced ? { duration: 0 } : SPRING_SNAPPY}
+                            aria-hidden="true"
+                            className="absolute inset-0 rounded-full bg-matcha-deep shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10 inline-flex items-center gap-1.5">
+                          <span>Day {idx + 1}</span>
+                          {shortDate && (
+                            <span className={active ? 'opacity-75 font-normal' : 'text-ink-muted font-normal'}>
+                              {shortDate}
+                            </span>
+                          )}
                         </span>
-                      )}
-                      <span className="relative z-10 font-sans text-xs font-semibold leading-tight mt-1">
-                        {day.day}
-                      </span>
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-            </div>
-
-            {schedule.length > 1 && (
-              <div className="hidden sm:flex items-center gap-0.5 shrink-0 pl-1.5 border-l border-leaf-rule">
-                <button
-                  type="button"
-                  onClick={() => handleStepDay(-1)}
-                  disabled={selectedDayIndex === 0}
-                  aria-label="Previous day"
-                  className="min-w-[44px] min-h-[46px] rounded-xl text-ink-900 hover:bg-cream-canvas disabled:opacity-30 flex items-center justify-center text-base font-semibold transition-colors"
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStepDay(1)}
-                  disabled={selectedDayIndex !== null && selectedDayIndex >= schedule.length - 1}
-                  aria-label="Next day"
-                  className="min-w-[44px] min-h-[46px] rounded-xl text-ink-900 hover:bg-cream-canvas disabled:opacity-30 flex items-center justify-center text-base font-semibold transition-colors"
-                >
-                  ›
-                </button>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            )}
-          </div>
 
-          {/* A1 Split-View Grid: Left Itinerary (7 cols) + Right Sticky Leaflet Map (5 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT COLUMN: Focused Day Stops OR All-Days Scannable Overview */}
-            <div className="lg:col-span-7 min-w-0">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={selectedDayIndex === null ? 'all-days' : `day-${selectedDayIndex}`}
-                  initial={prefersReduced ? false : { opacity: 0, y: 7 }}
+                  initial={prefersReduced ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
-                  transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
+                  transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
                   className="space-y-4"
                 >
-              {selectedDayIndex === null ? (
-                /* ALL DAYS OVERVIEW — Editorial Day Dossier Rows */
-                <div className="space-y-7">
-                  {groupedDays.map((group, gIdx) => (
-                    <div key={`${group.city || 'trip'}-${gIdx}`} className="space-y-3">
-                      {group.city && (
-                        <div className="flex items-baseline justify-between px-1">
-                          <h2 className="font-sans text-xl font-semibold tracking-tight text-ink-900">
-                            {group.city}
-                          </h2>
-                          <span className="font-mono text-[11px] text-ink-muted uppercase tracking-wider font-semibold">
-                            {group.items.length} {group.items.length === 1 ? 'day' : 'days'}
-                          </span>
-                        </div>
-                      )}
+                  {selectedDayIndex === null ? (
+                    /* ALL DAYS OVERVIEW */
+                    <div className="space-y-5">
+                      {groupedDays.map((group, gIdx) => (
+                        <div key={`${group.city || 'trip'}-${gIdx}`} className="space-y-2.5">
+                          {group.city && (
+                            <div className="flex items-baseline justify-between px-1">
+                              <h2 className="font-sans text-lg font-semibold tracking-tight text-ink-900">
+                                {group.city}
+                              </h2>
+                              <span className="font-mono text-[11px] text-ink-muted uppercase tracking-wider font-semibold">
+                                {group.items.length} {group.items.length === 1 ? 'day' : 'days'}
+                              </span>
+                            </div>
+                          )}
 
-                      <div className="space-y-3">
-                        {group.items.map(({ day, idx }) => {
-                          const color = getDayColor(idx);
-                          const stops = flattenDayStops(day);
-                          const photoStops = stops.slice(0, 3);
-                          return (
-                            <button
-                              key={`${day.day}-${idx}`}
-                              type="button"
-                              onClick={() => handleSelectDay(idx)}
-                              className="w-full bg-paper-card rounded-3xl border border-leaf-rule hover:border-matcha-deep hover:shadow-md p-4 text-left transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
-                            >
-                              <div className="min-w-0 flex-1 space-y-1.5">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: color }}
-                                  />
-                                  <span className="font-semibold text-sm text-ink-900">
-                                    {day.day}
-                                  </span>
-                                  <span className="font-mono text-xs text-ink-muted">
-                                    {formatReadableDate(day.date)}
-                                  </span>
-                                </div>
-
-                                {stops.length > 0 ? (
-                                  <div className="space-y-0.5 text-xs text-ink-700">
-                                    {stops.slice(0, 3).map((s, sIdx) => (
-                                      <div key={`${s.activity.title}-${sIdx}`} className="truncate">
-                                        <span className="font-mono text-ink-muted font-semibold mr-1.5">
-                                          {s.stopNumber}.
-                                        </span>
-                                        <span
-                                          className={
-                                            sIdx === 0
-                                              ? 'font-semibold text-ink-900 group-hover:text-matcha-deep transition-colors'
-                                              : ''
-                                          }
-                                        >
-                                          {s.activity.title}
-                                        </span>
-                                      </div>
-                                    ))}
-                                    {stops.length > 3 && (
-                                      <div className="font-mono text-[11px] text-ink-muted pl-4">
-                                        +{stops.length - 3} more{' '}
-                                        {stops.length - 3 === 1 ? 'stop' : 'stops'}
-                                      </div>
+                          <div className="space-y-2.5">
+                            {group.items.map(({ day, idx }) => {
+                              const stops = flattenDayStops(day);
+                              const photoStops = stops.slice(0, 2);
+                              return (
+                                <button
+                                  key={`${day.day}-${idx}`}
+                                  type="button"
+                                  onClick={() => handleSelectDay(idx)}
+                                  className="w-full bg-paper-card rounded-2xl border border-leaf-rule hover:border-matcha-deep p-4 text-left transition-all flex items-center justify-between gap-4 group"
+                                >
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                                      <span className="text-matcha-deep font-semibold">{day.day}</span>
+                                      {day.date && (
+                                        <>
+                                          <span>·</span>
+                                          <span>{formatReadableDate(day.date)}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                    {stops.length > 0 ? (
+                                      <p className="text-xs text-ink-700 truncate">
+                                        {stops.map((s) => `${s.stopNumber}. ${s.activity.title}`).join(' · ')}
+                                      </p>
+                                    ) : (
+                                      <p className="text-xs text-ink-muted italic">Open exploration day</p>
                                     )}
                                   </div>
-                                ) : (
-                                  <div className="text-xs text-ink-muted italic">
-                                    Open exploration day
-                                  </div>
-                                )}
-                              </div>
 
-                              {/* 3-Photo Mini Strip */}
-                              {photoStops.length > 0 && (
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {photoStops.map((s, pIdx) => (
-                                    <div
-                                      key={`${s.activity.title}-thumb-${pIdx}`}
-                                      className="w-16 h-16 rounded-xl overflow-hidden bg-matcha-inset border border-leaf-rule shrink-0 group-hover:scale-[1.03] transition-transform"
-                                    >
-                                      <PlacePhoto
-                                        photoUrl={s.activity.photoUrl}
-                                        alt={s.activity.title}
-                                        className="w-full h-full object-cover"
-                                        fallbackClassName="w-full h-full"
-                                        compact
-                                      />
+                                  {photoStops.length > 0 && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {photoStops.map((s, pIdx) => (
+                                        <div
+                                          key={`${s.activity.title}-thumb-${pIdx}`}
+                                          className="w-12 h-12 rounded-xl overflow-hidden bg-matcha-inset border border-leaf-rule shrink-0"
+                                        >
+                                          <PlacePhoto
+                                            photoUrl={s.activity.photoUrl}
+                                            alt={s.activity.title}
+                                            className="w-full h-full object-cover"
+                                            fallbackClassName="w-full h-full"
+                                            compact
+                                          />
+                                        </div>
+                                      ))}
                                     </div>
-                                  ))}
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : activeDay ? (
-                /* FOCUSED DAY VIEW */
-                <>
-                  {/* Clean Editorial Day Header */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center text-white font-semibold shadow-sm shrink-0 border border-white/25"
-                        style={{ backgroundColor: activeDayColor }}
-                      >
-                        <span className="font-mono text-[9px] uppercase tracking-widest opacity-85 leading-none">
-                          Day
-                        </span>
-                        <span className="font-mono text-xl font-bold leading-tight">
-                          {selectedDayIndex + 1}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs font-medium text-ink-muted flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span>{formatReadableDate(activeDay.date)}</span>
-                          {activeDayCity && (
-                            <>
-                              <span>·</span>
-                              <span className="text-matcha-deep font-semibold">{activeDayCity}</span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span>
-                            {activeDayStops.length}{' '}
-                            {activeDayStops.length === 1 ? 'stop' : 'stops'}
-                          </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <h2 className="font-sans text-2xl font-semibold tracking-tight text-ink-900 leading-tight mt-0.5 truncate flex items-center gap-2.5 flex-wrap">
-                          <span>{activeDay.day}</span>
-                          {activeDay.mainTransport ? (
-                            <span className="font-mono text-[11px] font-medium text-ink-muted hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cream-canvas border border-leaf-rule">
-                              <TrainIcon className="w-3.5 h-3.5 text-matcha-deep shrink-0" />
-                              <span>{activeDay.mainTransport}</span>
-                            </span>
-                          ) : null}
-                        </h2>
-                      </div>
+                      ))}
                     </div>
-                  </div>
-
-                  {/* Flush, Cleanly Aligned Photo-Forward Stop Cards */}
-                  {activeDayStops.length > 0 ? (
-                    <div className="space-y-3.5">
-                      {activeDayStops.map(({ period, periodLabel, activityIndex, activity: act, stopNumber }, stopIdx) => {
-                        const mapsUrl = getSafeMapsUrl(act, formData.destination);
-                        const hasSeparateWebsite =
-                          isSafeHttpUrl(act.link) && act.link.trim() !== mapsUrl;
-                        const isHovered = hoveredStopIndex === stopIdx;
+                  ) : activeDay ? (
+                    /* FOCUSED DAY VIEW (OPTION 2B-1A) */
+                    <>
+                      {/* Clean Day Header + Larger Crisp Gouache City Postcard (184×104px desktop, 128×72px mobile) */}
+                      {(() => {
+                        const dayCityLabel = activeDayCity || formData.destination;
+                        const rawIllusUrl = getCityIllustrationUrl(dayCityLabel);
+                        const illusUrl =
+                          rawIllusUrl && !failedIllustrationUrls[rawIllusUrl]
+                            ? rawIllusUrl
+                            : null;
+                        const fallbackTone =
+                          ROUTE_SEGMENT_PALETTE[
+                            (selectedDayIndex || 0) % ROUTE_SEGMENT_PALETTE.length
+                          ];
+                        const cityIata = toIata(dayCityLabel, 'DAY');
 
                         return (
-                          <div
-                            key={`${act.title}-${period}-${activityIndex}`}
-                            onMouseEnter={() => setHoveredStopIndex(stopIdx)}
-                            onMouseLeave={() => setHoveredStopIndex((prev) => (prev === stopIdx ? null : prev))}
-                            className={`bg-paper-card border rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-150 flex flex-col sm:flex-row ${
-                              act.pinned
-                                ? 'border-persimmon bg-persimmon-soft/20'
-                                : 'border-leaf-rule'
-                            }`}
-                            style={{
-                              borderColor: isHovered ? activeDayColor : undefined,
-                              transform: isHovered ? 'translateY(-1px)' : undefined,
-                            }}
-                          >
-                            {/* Photo Panel with Integrated Stop Number + Period Pill */}
-                            <div className="sm:w-44 h-40 sm:h-auto shrink-0 relative bg-matcha-inset overflow-hidden">
-                              <PlacePhoto
-                                photoUrl={act.photoUrl}
-                                alt={act.title}
-                                className="w-full h-full object-cover"
-                                fallbackClassName="w-full h-full min-h-[150px]"
-                                compact
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-t from-ink-900/80 via-transparent to-ink-900/35 pointer-events-none" />
-
-                              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-ink-900/80 backdrop-blur-sm text-white font-mono text-[10px] uppercase tracking-wider font-semibold">
-                                  <span
-                                    className="w-5 h-5 rounded-full text-white font-mono text-[11px] font-bold flex items-center justify-center shrink-0"
-                                    style={{ backgroundColor: activeDayColor }}
-                                  >
-                                    {stopNumber}
-                                  </span>
-                                  <span>{periodLabel}</span>
-                                </span>
-
-                                {typeof act.rating === 'number' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-ink-900/85 backdrop-blur-sm text-white font-mono text-[11px] font-semibold shrink-0 inline-flex items-center gap-0.5">
-                                    <span className="text-persimmon">★</span>
-                                    <span>{act.rating.toFixed(1)}</span>
-                                  </span>
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="min-w-0 flex-1">
+                              <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-matcha-deep font-semibold flex flex-wrap items-center gap-1.5">
+                                {activeDay.date && <span>{formatReadableDate(activeDay.date)}</span>}
+                                {activeDayCity && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{activeDayCity}</span>
+                                  </>
                                 )}
                               </div>
-
-                              {act.location && (
-                                <div className="absolute bottom-2.5 left-3 right-3 text-[11px] text-white/95 font-medium truncate inline-flex items-center gap-1">
-                                  <PinIcon className="w-3 h-3 text-acid-mint shrink-0" />
-                                  <span className="truncate">{act.location}</span>
-                                </div>
+                              <h2 className="font-sans text-xl font-semibold tracking-[-0.025em] text-ink-900 leading-snug mt-0.5 truncate">
+                                {activeDay.day}
+                              </h2>
+                              {activeDay.mainTransport && (
+                                <p className="font-mono text-[11px] text-ink-muted mt-1 truncate">
+                                  {activeDay.mainTransport}
+                                </p>
                               )}
                             </div>
 
-                            {/* Card Body */}
-                            <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
-                              <div>
-                                <div className="flex items-start justify-between gap-2">
-                                  <h3 className="font-sans font-semibold text-base text-ink-900 leading-snug">
-                                    {act.title}
-                                  </h3>
-                                  {act.pinned && (
-                                    <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider bg-persimmon-soft text-persimmon px-2.5 py-0.5 rounded-full border border-persimmon/30">
-                                      Pinned
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-1">
-                                  {act.estimatedDuration && (
-                                    <span
-                                      className="font-mono text-[10px] text-ink-900 font-semibold bg-matcha-inset px-2 py-0.5 rounded-full border border-leaf-rule inline-flex items-center gap-1"
-                                      title="Suggested time to spend here"
-                                    >
-                                      <span aria-hidden="true">⏱</span>
-                                      <span>{act.estimatedDuration}</span>
-                                    </span>
-                                  )}
-                                  {typeof act.userRatingCount === 'number' && act.userRatingCount > 0 && (
-                                    <span className="font-mono text-[11px]">
-                                      {formatRatingCount(act.userRatingCount)} reviews
-                                    </span>
-                                  )}
-                                  {act.verified && (
-                                    <span
-                                      className="font-mono text-[10px] text-matcha-deep font-semibold bg-acid-mint px-2 py-0.5 rounded-full border border-leaf-rule"
-                                      title="Verified via Google Places"
-                                    >
-                                      ✓ Verified
-                                    </span>
-                                  )}
-                                </div>
-
-                                <p className="text-xs sm:text-sm text-ink-700 leading-relaxed mt-2">
-                                  {act.description}
-                                </p>
-                              </div>
-
-                              {/* Links & Pin/Swap Controls */}
-                              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-leaf-rule/70">
-                                <div className="flex items-center gap-3">
-                                  <a
-                                    href={mapsUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="min-h-[44px] inline-flex items-center gap-1 text-xs font-semibold text-matcha-deep hover:text-persimmon transition-colors"
+                            {/* Crisp Native-Scale Gouache City Postcard (or Warm Editorial Luggage-Tag Fallback) */}
+                            <div className="w-32 h-[72px] sm:w-[184px] sm:h-[104px] rounded-2xl overflow-hidden border border-leaf-rule shrink-0 shadow-xs relative">
+                              {illusUrl ? (
+                                <img
+                                  src={illusUrl}
+                                  alt={dayCityLabel}
+                                  onError={() =>
+                                    setFailedIllustrationUrls((prev) => ({
+                                      ...prev,
+                                      [illusUrl]: true,
+                                    }))
+                                  }
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div
+                                  className="w-full h-full flex flex-col items-center justify-center relative"
+                                  style={{ background: fallbackTone.cardGrad }}
+                                >
+                                  <span
+                                    className="font-mono text-lg sm:text-xl font-semibold tracking-[0.18em] opacity-40"
+                                    style={{ color: fallbackTone.cardStroke }}
                                   >
-                                    Open in Maps ↗
-                                  </a>
-                                  {hasSeparateWebsite && (
-                                    <a
-                                      href={act.link}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="min-h-[44px] inline-flex items-center text-xs font-semibold text-ink-muted hover:text-ink-900 transition-colors"
-                                    >
-                                      Info →
-                                    </a>
-                                  )}
+                                    {cityIata}
+                                  </span>
+                                  <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-muted mt-0.5 truncate max-w-[90%]">
+                                    {dayCityLabel}
+                                  </span>
                                 </div>
-
-                                {!isStreaming && (onTogglePin || onReplaceActivity) && (
-                                  <div className="flex items-center gap-1.5">
-                                    {onTogglePin && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onTogglePin(selectedOptionIndex, selectedDayIndex, period, activityIndex)
-                                        }
-                                        className={`min-h-[44px] px-3.5 py-2 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors flex items-center gap-1.5 border ${
-                                          act.pinned
-                                            ? 'bg-persimmon text-white border-persimmon shadow-sm'
-                                            : 'bg-cream-canvas text-ink-900 border-leaf-rule hover:border-matcha-deep hover:bg-matcha-inset/60'
-                                        }`}
-                                        title={act.pinned ? 'Unpin stop' : 'Pin favorite stop'}
-                                      >
-                                        <BookmarkIcon className="w-3.5 h-3.5" />
-                                        {act.pinned ? 'Pinned' : 'Pin'}
-                                      </button>
-                                    )}
-                                    {onReplaceActivity && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleOpenSwapModal(
-                                            selectedDayIndex,
-                                            activeDay,
-                                            period,
-                                            activityIndex,
-                                            act
-                                          )
-                                        }
-                                        className="min-h-[44px] px-3.5 py-2 rounded-full font-mono text-[10px] font-semibold uppercase tracking-wider bg-cream-canvas text-ink-900 border border-leaf-rule hover:bg-matcha-deep hover:text-white hover:border-matcha-deep transition-colors flex items-center gap-1.5"
-                                        title="Swap this stop for nearby alternatives"
-                                      >
-                                        <svg
-                                          className="w-3.5 h-3.5"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          viewBox="0 0 24 24"
-                                          aria-hidden="true"
-                                        >
-                                          <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth="2"
-                                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                                          />
-                                        </svg>
-                                        Swap
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
+                              )}
                             </div>
                           </div>
                         );
-                      })}
+                      })()}
+
+                      {/* Bordered Stop Cards + Vertical Dashed Transit Connectors */}
+                      {activeDayStops.length > 0 ? (
+                        <div className="space-y-1">
+                          {activeDayStops.map(
+                            (
+                              { period, periodLabel, activityIndex, activity: act, stopNumber },
+                              stopIdx
+                            ) => {
+                              const mapsUrl = getSafeMapsUrl(act, formData.destination);
+                              const hasSeparateWebsite =
+                                isSafeHttpUrl(act.link) && act.link.trim() !== mapsUrl;
+                              const isExpanded = expandedStopIndex === stopIdx;
+                              const nextStop = activeDayStops[stopIdx + 1];
+
+                              return (
+                                <React.Fragment key={`${act.title}-${period}-${activityIndex}`}>
+                                  <div
+                                    onClick={() => setExpandedStopIndex(stopIdx)}
+                                    onMouseEnter={() => setHoveredStopIndex(stopIdx)}
+                                    onMouseLeave={() =>
+                                      setHoveredStopIndex((prev) => (prev === stopIdx ? null : prev))
+                                    }
+                                    className={`rounded-2xl border cursor-pointer transition-all duration-150 ${
+                                      isExpanded
+                                        ? 'border-matcha-deep bg-cream-canvas/80 p-4'
+                                        : 'border-leaf-rule bg-paper-card p-3 hover:border-matcha-deep/55'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-3.5">
+                                      <span
+                                        className={`w-6 h-6 rounded-full font-mono text-[11px] font-bold flex items-center justify-center shrink-0 text-white transition-colors ${
+                                          isExpanded ? 'bg-persimmon' : 'bg-matcha-deep'
+                                        }`}
+                                      >
+                                        {stopNumber}
+                                      </span>
+
+                                      <div className="w-[52px] h-[52px] rounded-xl overflow-hidden bg-matcha-inset border border-leaf-rule/70 shrink-0">
+                                        <PlacePhoto
+                                          photoUrl={act.photoUrl}
+                                          alt={act.title}
+                                          className="w-full h-full object-cover"
+                                          fallbackClassName="w-full h-full"
+                                          compact
+                                        />
+                                      </div>
+
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <h3 className="font-sans text-sm font-semibold text-ink-900 truncate">
+                                            {act.title}
+                                          </h3>
+                                          {typeof act.rating === 'number' && (
+                                            <span className="font-mono text-[11px] text-ink-900 font-semibold shrink-0">
+                                              ★ {act.rating.toFixed(1)}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="font-mono text-[10px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-1.5">
+                                          <span className="uppercase">{periodLabel}</span>
+                                          {act.estimatedDuration && (
+                                            <>
+                                              <span>·</span>
+                                              <span>{act.estimatedDuration}</span>
+                                            </>
+                                          )}
+                                          {act.pinned && (
+                                            <span className="text-matcha-deep font-semibold">
+                                              · 🔒 Kept
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {isExpanded && (
+                                      <div
+                                        className="mt-3.5 pt-3 border-t border-dashed border-leaf-rule sm:pl-9 space-y-3"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <p className="text-xs sm:text-sm text-ink-700 leading-relaxed">
+                                          {act.description}
+                                        </p>
+
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <a
+                                            href={mapsUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-full bg-matcha-deep hover:bg-matcha-hover text-white font-mono text-[10px] uppercase tracking-wider font-semibold inline-flex items-center gap-1 transition-colors"
+                                          >
+                                            Open in Maps ↗
+                                          </a>
+
+                                          {hasSeparateWebsite && (
+                                            <a
+                                              href={act.link}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[10px] uppercase tracking-wider font-semibold inline-flex items-center transition-colors"
+                                            >
+                                              Info →
+                                            </a>
+                                          )}
+
+                                          {!isStreaming && onTogglePin && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                onTogglePin(
+                                                  selectedOptionIndex,
+                                                  selectedDayIndex,
+                                                  period,
+                                                  activityIndex
+                                                )
+                                              }
+                                              title={
+                                                act.pinned
+                                                  ? 'Unlock stop so AI can modify it when refining'
+                                                  : 'Lock stop so AI keeps it intact when refining or swapping'
+                                              }
+                                              className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-full border font-mono text-[10px] uppercase tracking-wider font-semibold inline-flex items-center gap-1 transition-colors ${
+                                                act.pinned
+                                                  ? 'bg-acid-mint border-matcha-deep/30 text-matcha-deep'
+                                                  : 'bg-paper-card border-leaf-rule text-ink-900 hover:border-matcha-deep'
+                                              }`}
+                                            >
+                                              <span aria-hidden="true">🔒</span>
+                                              <span>{act.pinned ? 'Kept for Refine' : 'Keep'}</span>
+                                            </button>
+                                          )}
+
+                                          {!isStreaming && onReplaceActivity && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleOpenSwapModal(
+                                                  selectedDayIndex,
+                                                  activeDay,
+                                                  period,
+                                                  activityIndex,
+                                                  act
+                                                )
+                                              }
+                                              title="Swap this stop for nearby alternatives"
+                                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-full bg-paper-card border border-leaf-rule hover:border-matcha-deep text-ink-900 font-mono text-[10px] uppercase tracking-wider font-semibold inline-flex items-center transition-colors"
+                                            >
+                                              Swap
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* Vertical Dashed Transit Connector between stops */}
+                                  {nextStop && (
+                                    <div className="flex items-center gap-2.5 pl-6 py-1" aria-hidden="true">
+                                      <span className="h-4 border-l-2 border-dashed border-leaf-rule" />
+                                      <span className="font-mono text-[10px] text-ink-muted truncate">
+                                        {nextStop.periodLabel !== periodLabel
+                                          ? `Next · ${nextStop.periodLabel}`
+                                          : nextStop.activity.location || 'Next stop'}
+                                      </span>
+                                    </div>
+                                  )}
+                                </React.Fragment>
+                              );
+                            }
+                          )}
+                        </div>
+                      ) : (
+                        <div className="bg-cream-canvas/50 border border-leaf-rule rounded-2xl p-8 text-center text-sm text-ink-muted italic">
+                          Open day for spontaneous exploration.
+                        </div>
+                      )}
+                    </>
+                  ) : isStreaming ? (
+                    <div className="space-y-4">
+                      <ShimmerFolio dayNumber={1} />
+                      <ShimmerFolio dayNumber={2} label="Sequencing neighborhood stops & dining..." />
                     </div>
                   ) : (
-                    <div className="bg-paper-card border border-leaf-rule rounded-3xl p-8 text-center text-sm text-ink-muted italic">
-                      Open day for spontaneous exploration.
+                    <div className="bg-cream-canvas/50 border border-leaf-rule rounded-2xl p-10 text-center text-sm text-ink-muted">
+                      No schedule items yet.
                     </div>
                   )}
-                </>
-              ) : isStreaming ? (
-                <div className="space-y-4">
-                  <ShimmerFolio dayNumber={1} />
-                  <ShimmerFolio dayNumber={2} label="Sequencing neighborhood stops & dining..." />
-                </div>
-              ) : (
-                <div className="bg-paper-card border border-leaf-rule rounded-3xl p-10 text-center text-sm text-ink-muted">
-                  No schedule items yet.
-                </div>
-              )}
                 </motion.div>
               </AnimatePresence>
             </div>
 
-            {/* RIGHT COLUMN: Live Sticky Leaflet Route Map */}
-            <div id="map" className="lg:col-span-5 lg:sticky lg:top-20 scroll-mt-24">
+            {/* RIGHT COLUMN: Preserved Live Sticky Leaflet Side Map */}
+            <div id="map" className="lg:col-span-6 lg:sticky lg:top-20 scroll-mt-24">
               <div className="bg-paper-card border border-leaf-rule rounded-3xl overflow-hidden shadow-[0_12px_36px_-18px_rgba(16,26,18,0.14)] flex flex-col">
-                <div className="px-5 py-3.5 border-b border-leaf-rule flex items-center justify-between gap-2">
+                <div className="px-5 py-3.5 bg-cream-canvas/60 border-b border-leaf-rule flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -1619,7 +1608,7 @@ export const ItineraryDisplay: React.FC<ItineraryDisplayProps> = ({
                           )}
                         </span>
                         <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted font-semibold shrink-0 ml-2">
-                          {selectedDayIndex === null ? 'Click any pin' : 'Hover a stop'}
+                          {selectedDayIndex === null ? 'Click any pin' : 'Select a stop'}
                         </span>
                       </div>
                     </div>
