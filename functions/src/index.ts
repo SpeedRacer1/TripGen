@@ -1531,6 +1531,7 @@ export const getGrowthMetrics = onRequest(
       const [
         usersCountSnap,
         sharedTotalSnap,
+        savedTripsCountSnap,
         recentSharedSnap,
         rateLimitsSnap,
         linkedAccountsSnap,
@@ -1538,18 +1539,20 @@ export const getGrowthMetrics = onRequest(
       ] = await Promise.all([
         db.collection("users").count().get(),
         db.collection("shared_trips").count().get(),
+        db.collectionGroup("trips").count().get(),
         db
           .collection("shared_trips")
           .where("createdAt", ">=", sinceWindow)
           .orderBy("createdAt", "desc")
           .limit(200)
           .get(),
-        db.collection("rate_limits").limit(500).get(),
+        db.collection("rate_limits").limit(1000).get(),
         db.collection("whatsapp_links").count().get(),
         db.collection("beta_feedback").count().get(),
       ]);
 
       let shared24h = 0;
+      let headless24h = 0;
       let headlessSharedWindow = 0;
       let headlessPdfImportsWindow = 0;
       const recentSharedTrips: Array<{
@@ -1564,7 +1567,10 @@ export const getGrowthMetrics = onRequest(
         const data = docSnap.data();
         const createdAt = typeof data.createdAt === "number" ? data.createdAt : 0;
         const source = typeof data.source === "string" ? data.source : undefined;
-        if (createdAt >= since24h) shared24h++;
+        if (createdAt >= since24h) {
+          shared24h++;
+          if (source?.startsWith("headless_")) headless24h++;
+        }
         if (source?.startsWith("headless_")) {
           headlessSharedWindow++;
           if (data.hasImportedBooking) headlessPdfImportsWindow++;
@@ -1586,6 +1592,7 @@ export const getGrowthMetrics = onRequest(
         validDayKeys.add(new Date(nowMs - i * dayMs).toISOString().slice(0, 10));
       }
 
+      let totalWebGenerations = 0;
       let gen24h = 0;
       let guestGen24h = 0;
       let userGen24h = 0;
@@ -1603,11 +1610,19 @@ export const getGrowthMetrics = onRequest(
         ) {
           return;
         }
-        const dateKey = id.slice(-10);
-        if (!validDayKeys.has(dateKey)) return;
+        const dateMatch =
+          id.match(/^(\d{4}-\d{2}-\d{2})_/) || id.match(/(\d{4}-\d{2}-\d{2})$/);
+        const dateKey = dateMatch ? dateMatch[1] : "";
+        const data = docSnap.data();
+        const count = Number(data.count || 0);
+        totalWebGenerations += count;
 
-        const count = Number(docSnap.data().count || 0);
-        const isUser = id.startsWith("user_");
+        if (!dateKey || !validDayKeys.has(dateKey)) return;
+
+        const isUser =
+          data.actorType === "user" ||
+          id.includes("_u_") ||
+          id.startsWith("user_");
         genWindow += count;
         if (isUser) userGenWindow += count;
         else guestGenWindow += count;
@@ -1624,17 +1639,22 @@ export const getGrowthMetrics = onRequest(
         windowDays,
         totals: {
           users: usersCountSnap.data().count,
+          savedTrips: savedTripsCountSnap.data().count,
+          webGenerations: totalWebGenerations,
           sharedTrips: sharedTotalSnap.data().count,
           headlessLinkedAccounts: linkedAccountsSnap.data().count,
           betaFeedbackCount: feedbackCountSnap.data().count,
         },
         last24h: {
+          tripsCreated: gen24h + headless24h,
           sharedTrips: shared24h,
           generations: gen24h,
           guestGenerations: guestGen24h,
           userGenerations: userGen24h,
+          headlessGenerations: headless24h,
         },
         lastNDays: {
+          tripsCreated: genWindow + headlessSharedWindow,
           sharedTrips: recentSharedSnap.size,
           generations: genWindow,
           guestGenerations: guestGenWindow,
