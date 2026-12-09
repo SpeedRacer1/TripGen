@@ -75,5 +75,10 @@ service cloud.firestore {
     match /referral_credits/{docId} {
       allow read, write: if false;
     }
+
+    // Internal non-PII trip generation log (Cloud Functions Admin SDK only)
+    match /trip_generations/{docId} {
+      allow read, write: if false;
+    }
   }
 }
