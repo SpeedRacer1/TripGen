@@ -230,6 +230,121 @@ async function enforceRateLimit(
   });
 }
 
+interface UserGeoInfo {
+  country: string;
+  countryCode: string;
+  city: string;
+}
+
+const geoCache = new Map<string, UserGeoInfo>();
+
+function isPrivateOrUnknownIp(ip: string): boolean {
+  if (!ip || ip === "unknown" || ip === "::1" || ip === "127.0.0.1") return true;
+  if (ip.startsWith("10.") || ip.startsWith("192.168.") || ip.startsWith("fe80:")) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return true;
+  return false;
+}
+
+async function resolveUserGeo(
+  headers: Record<string, string | string[] | undefined>,
+  clientIp: string
+): Promise<UserGeoInfo> {
+  const firstHeader = (key: string): string => {
+    const v = headers[key];
+    return (Array.isArray(v) ? v[0] : v || "").trim();
+  };
+
+  const hdrCountry =
+    firstHeader("x-appengine-country") ||
+    firstHeader("cf-ipcountry") ||
+    firstHeader("x-vercel-ip-country");
+  const hdrCity =
+    firstHeader("x-appengine-city") || firstHeader("x-vercel-ip-city");
+
+  if (hdrCountry && hdrCountry !== "ZZ" && hdrCity) {
+    return {
+      country: hdrCountry,
+      countryCode: hdrCountry.length === 2 ? hdrCountry.toUpperCase() : "",
+      city: decodeURIComponent(hdrCity),
+    };
+  }
+
+  if (!isPrivateOrUnknownIp(clientIp)) {
+    const cached = geoCache.get(clientIp);
+    if (cached) return cached;
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      const resp = await fetch(
+        `https://ipwho.is/${encodeURIComponent(clientIp)}?fields=success,country,country_code,city`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          success?: boolean;
+          country?: string;
+          country_code?: string;
+          city?: string;
+        };
+        if (json.success && (json.country || json.city)) {
+          const resolved: UserGeoInfo = {
+            country: json.country || hdrCountry || "Unknown",
+            countryCode: (json.country_code || "").toUpperCase(),
+            city: json.city || hdrCity || "Unknown",
+          };
+          if (geoCache.size >= 500) {
+            const firstKey = geoCache.keys().next().value;
+            if (firstKey) geoCache.delete(firstKey);
+          }
+          geoCache.set(clientIp, resolved);
+          return resolved;
+        }
+      }
+    } catch {
+      // Non-blocking geo lookup; fall back to headers or Unknown
+    }
+  }
+
+  return {
+    country: hdrCountry && hdrCountry !== "ZZ" ? hdrCountry : "Unknown",
+    countryCode:
+      hdrCountry && hdrCountry !== "ZZ" && hdrCountry.length === 2
+        ? hdrCountry.toUpperCase()
+        : "",
+    city: hdrCity ? decodeURIComponent(hdrCity) : "Unknown",
+  };
+}
+
+async function recordTripGeneration(params: {
+  destination: string;
+  dayCount?: number;
+  source: "web" | "headless_whatsapp";
+  actorType: "user" | "guest" | "whatsapp";
+  headers?: Record<string, string | string[] | undefined>;
+  clientIp?: string;
+}): Promise<void> {
+  try {
+    const geo =
+      params.headers && params.clientIp
+        ? await resolveUserGeo(params.headers, params.clientIp)
+        : { country: "Unknown", countryCode: "", city: "Unknown" };
+    await db.collection("trip_generations").add({
+      createdAt: Date.now(),
+      destination: String(params.destination || "Unknown").slice(0, 120),
+      dayCount: typeof params.dayCount === "number" ? params.dayCount : null,
+      source: params.source,
+      actorType: params.actorType,
+      country: geo.country,
+      countryCode: geo.countryCode,
+      city: geo.city,
+    });
+  } catch (err) {
+    console.warn("recordTripGeneration failed (non-fatal):", err);
+  }
+}
+
 function getPaceGuidance(pace: string): string {
   switch (pace) {
     case "Relaxed":
@@ -784,6 +899,16 @@ export const generateItineraryStream = onRequest(
         res.status(429).json({ error: message });
         return;
       }
+      void recordTripGeneration({
+        destination: formData.destination,
+        dayCount: Array.isArray(formData.legs)
+          ? formData.legs.reduce((sum, l) => sum + (Number(l.days) || 0), 0) || undefined
+          : undefined,
+        source: "web",
+        actorType: uid && !isAnonymous ? "user" : "guest",
+        headers: req.headers,
+        clientIp,
+      });
     }
 
     const apiKey = geminiApiKey.value();
@@ -1071,6 +1196,16 @@ export const generateItinerary = onCall(
 
     if (!isAgentBypassRequest(request.rawRequest.headers["x-tripgen-agent-key"])) {
       await enforceRateLimit(uid, isAnonymous, clientIp, "generate");
+      void recordTripGeneration({
+        destination: formData.destination,
+        dayCount: Array.isArray(formData.legs)
+          ? formData.legs.reduce((sum, l) => sum + (Number(l.days) || 0), 0) || undefined
+          : undefined,
+        source: "web",
+        actorType: uid && !isAnonymous ? "user" : "guest",
+        headers: request.rawRequest.headers,
+        clientIp,
+      });
     }
 
     const apiKey = geminiApiKey.value();
@@ -1532,23 +1667,34 @@ export const getGrowthMetrics = onRequest(
         usersCountSnap,
         sharedTotalSnap,
         savedTripsCountSnap,
+        savedTripsDocsSnap,
         recentSharedSnap,
+        recentGenSnap,
         rateLimitsSnap,
         linkedAccountsSnap,
         feedbackCountSnap,
+        authUsersResult,
       ] = await Promise.all([
         db.collection("users").count().get(),
         db.collection("shared_trips").count().get(),
         db.collectionGroup("trips").count().get(),
+        db.collectionGroup("trips").limit(50).get(),
         db
           .collection("shared_trips")
           .where("createdAt", ">=", sinceWindow)
           .orderBy("createdAt", "desc")
           .limit(200)
           .get(),
+        db
+          .collection("trip_generations")
+          .where("createdAt", ">=", sinceWindow)
+          .orderBy("createdAt", "desc")
+          .limit(300)
+          .get(),
         db.collection("rate_limits").limit(1000).get(),
         db.collection("whatsapp_links").count().get(),
         db.collection("beta_feedback").count().get(),
+        adminAuth.listUsers(1000),
       ]);
 
       let shared24h = 0;
@@ -1584,6 +1730,144 @@ export const getGrowthMetrics = onRequest(
             url: `https://tripgen.ai/trip/${docSnap.id}`,
           });
         }
+      });
+
+      // Aggregate recent created trips & user geo (city/country) from trip_generations
+      const recentCreatedTrips: Array<{
+        id: string;
+        destination: string;
+        createdAt: number;
+        source: string;
+        actorType: string;
+        city: string;
+        country: string;
+        countryCode: string;
+        recordType: "generation" | "saved";
+      }> = [];
+
+      const geoCityMap = new Map<
+        string,
+        {
+          country: string;
+          countryCode: string;
+          city: string;
+          count: number;
+          webCount: number;
+          whatsappCount: number;
+        }
+      >();
+      const geoCountryMap = new Map<
+        string,
+        { country: string; countryCode: string; count: number }
+      >();
+
+      recentGenSnap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const createdAt = typeof data.createdAt === "number" ? data.createdAt : 0;
+        const destination = String(data.destination || "Unknown");
+        const source = String(data.source || "web");
+        const actorType = String(data.actorType || "guest");
+        const country = String(data.country || "Unknown");
+        const countryCode = String(data.countryCode || "");
+        const city = String(data.city || "Unknown");
+
+        if (recentCreatedTrips.length < 15) {
+          recentCreatedTrips.push({
+            id: docSnap.id,
+            destination,
+            createdAt,
+            source,
+            actorType,
+            city,
+            country,
+            countryCode,
+            recordType: "generation",
+          });
+        }
+
+        const cityKey = `${country}::${city}`;
+        const existingCity = geoCityMap.get(cityKey) || {
+          country,
+          countryCode,
+          city,
+          count: 0,
+          webCount: 0,
+          whatsappCount: 0,
+        };
+        existingCity.count += 1;
+        if (source.startsWith("headless_")) existingCity.whatsappCount += 1;
+        else existingCity.webCount += 1;
+        geoCityMap.set(cityKey, existingCity);
+
+        const existingCountry = geoCountryMap.get(country) || {
+          country,
+          countryCode,
+          count: 0,
+        };
+        existingCountry.count += 1;
+        geoCountryMap.set(country, existingCountry);
+      });
+
+      // Backfill recentCreatedTrips with saved user trips if trip_generations is still warming up
+      if (recentCreatedTrips.length < 15) {
+        const savedRows: typeof recentCreatedTrips = [];
+        savedTripsDocsSnap.forEach((docSnap) => {
+          const data = docSnap.data();
+          const createdAt =
+            typeof data.timestamp === "number"
+              ? data.timestamp
+              : typeof data.createdAt === "number"
+                ? data.createdAt
+                : 0;
+          const destination = String(
+            data.formData?.destination || data.destination || "Unknown"
+          );
+          savedRows.push({
+            id: docSnap.id,
+            destination,
+            createdAt,
+            source: String(data.source || "web"),
+            actorType: "user",
+            city: "—",
+            country: "—",
+            countryCode: "",
+            recordType: "saved",
+          });
+        });
+        savedRows.sort((a, b) => b.createdAt - a.createdAt);
+        for (const row of savedRows) {
+          if (recentCreatedTrips.length >= 15) break;
+          recentCreatedTrips.push(row);
+        }
+      }
+
+      const geoBreakdown = Array.from(geoCityMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 25);
+      const geoByCountry = Array.from(geoCountryMap.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 20);
+
+      // Build user account creations trend from Firebase Auth (excluding anonymous accounts)
+      const signupsByDate = new Map<string, number>();
+      let registeredAuthUsers = 0;
+      for (const u of authUsersResult.users) {
+        const isAnon = !u.email && (!u.providerData || u.providerData.length === 0);
+        if (isAnon) continue;
+        registeredAuthUsers += 1;
+        const createdIso = u.metadata?.creationTime
+          ? new Date(u.metadata.creationTime).toISOString().slice(0, 10)
+          : "";
+        if (createdIso) {
+          signupsByDate.set(createdIso, (signupsByDate.get(createdIso) || 0) + 1);
+        }
+      }
+      const sortedSignupDates = Array.from(signupsByDate.keys()).sort();
+      let cumulativeUsers = 0;
+      const userSignupsTrend = sortedSignupDates.map((date) => {
+        const newUsers = signupsByDate.get(date) || 0;
+        cumulativeUsers += newUsers;
+        return { date, newUsers, cumulativeUsers };
       });
 
       const todayKey = new Date(nowMs).toISOString().slice(0, 10);
@@ -1639,6 +1923,7 @@ export const getGrowthMetrics = onRequest(
         windowDays,
         totals: {
           users: usersCountSnap.data().count,
+          authUsers: registeredAuthUsers,
           savedTrips: savedTripsCountSnap.data().count,
           webGenerations: totalWebGenerations,
           sharedTrips: sharedTotalSnap.data().count,
@@ -1663,6 +1948,10 @@ export const getGrowthMetrics = onRequest(
           headlessPdfImports: headlessPdfImportsWindow,
         },
         recentSharedTrips,
+        recentCreatedTrips,
+        geoBreakdown,
+        geoByCountry,
+        userSignupsTrend,
       });
     } catch (err: unknown) {
       console.error("getGrowthMetrics error:", err);

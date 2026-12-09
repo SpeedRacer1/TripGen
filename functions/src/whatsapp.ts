@@ -73,6 +73,38 @@ function normalizePhone(raw: string): string {
   return raw.replace(/[^0-9]/g, "");
 }
 
+const CALLING_CODE_PREFIXES: Array<[string, string, string]> = [
+  ["971", "United Arab Emirates", "AE"],
+  ["353", "Ireland", "IE"],
+  ["351", "Portugal", "PT"],
+  ["91", "India", "IN"],
+  ["81", "Japan", "JP"],
+  ["82", "South Korea", "KR"],
+  ["65", "Singapore", "SG"],
+  ["61", "Australia", "AU"],
+  ["64", "New Zealand", "NZ"],
+  ["55", "Brazil", "BR"],
+  ["52", "Mexico", "MX"],
+  ["49", "Germany", "DE"],
+  ["44", "United Kingdom", "GB"],
+  ["41", "Switzerland", "CH"],
+  ["39", "Italy", "IT"],
+  ["34", "Spain", "ES"],
+  ["33", "France", "FR"],
+  ["31", "Netherlands", "NL"],
+  ["1", "United States / Canada", "US"],
+];
+
+function inferCountryFromWaId(waId: string): { country: string; countryCode: string } {
+  const digits = normalizePhone(waId);
+  for (const [prefix, country, countryCode] of CALLING_CODE_PREFIXES) {
+    if (digits.startsWith(prefix)) {
+      return { country, countryCode };
+    }
+  }
+  return { country: "Unknown", countryCode: "" };
+}
+
 function isSenderAllowed(waId: string): boolean {
   const rawAllowlist = (process.env.HEADLESS_ALLOWLIST || "").trim();
   if (!rawAllowlist) return true;
@@ -1018,6 +1050,26 @@ LATEST TRAVELER MESSAGE:
           claimedByUid: linkedUid || null,
           expiresAt: now + UNCLAIMED_TTL_MS,
         });
+
+        // Non-PII generation log for growth metrics (country inferred from calling code only)
+        const waGeo = inferCountryFromWaId(senderWaId);
+        void deps.db
+          .collection("trip_generations")
+          .add({
+            createdAt: now,
+            destination: String(targetFormData.destination || "Unknown").slice(0, 120),
+            dayCount: Array.isArray(targetFormData.legs)
+              ? targetFormData.legs.reduce((sum, l) => sum + (Number(l.days) || 0), 0) || null
+              : null,
+            source: "headless_whatsapp",
+            actorType: linkedUid ? "user" : "whatsapp",
+            country: waGeo.country,
+            countryCode: waGeo.countryCode,
+            city: "WhatsApp",
+          })
+          .catch((logErr: unknown) => {
+            console.warn("WhatsApp trip_generations log failed:", logErr);
+          });
 
         // Auto-sync to My Trips if WhatsApp sender is already linked to a Firebase uid
         if (linkedUid) {
