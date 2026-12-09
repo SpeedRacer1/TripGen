@@ -30,7 +30,11 @@ import {
   UploadIcon,
 } from './ds/EditorialIcons';
 import { toIata } from '../utils/iata';
-import { getCityIllustration, ROUTE_SEGMENT_PALETTE } from '../utils/cityIllustrations';
+import {
+  getCachedCityVisual,
+  resolveCityVisual,
+  ROUTE_SEGMENT_PALETTE,
+} from '../utils/cityIllustrations';
 
 interface TripFormProps {
   formData: TripFormData;
@@ -496,6 +500,65 @@ export const TripForm: React.FC<TripFormProps> = ({
   const [dragLegIdx, setDragLegIdx] = useState<number | null>(null);
   const [dragOverLegIdx, setDragOverLegIdx] = useState<number | null>(null);
   const [trashActive, setTrashActive] = useState<boolean>(false);
+  const [resolvedVisuals, setResolvedVisuals] = useState<Record<string, string | null>>({});
+  const [failedVisualUrls, setFailedVisualUrls] = useState<Record<string, boolean>>({});
+  const legInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const prevLegCountRef = useRef<number>(computedLegs.length);
+
+  // Auto-focus newly added empty city stop when user clicks "+ Add city"
+  useEffect(() => {
+    if (computedLegs.length > prevLegCountRef.current) {
+      const lastIdx = computedLegs.length - 1;
+      if (!computedLegs[lastIdx]?.destination.trim()) {
+        legInputRefs.current[lastIdx]?.focus();
+      }
+    }
+    prevLegCountRef.current = computedLegs.length;
+  }, [computedLegs.length]);
+
+  // Debounced accurate city visual lookup (curated gouache first, then Wikipedia place photo; never wrong/random city)
+  const activeCityKey = isMultiCity
+    ? computedLegs.map((l) => l.destination.trim()).join('|')
+    : formData.destination.trim();
+
+  useEffect(() => {
+    const names = activeCityKey
+      .split('|')
+      .map((n) => n.trim())
+      .filter((n) => n.length >= 2);
+    if (names.length === 0) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      names.forEach((name) => {
+        const key = name.toLowerCase();
+        const cached = getCachedCityVisual(name);
+        if (cached !== undefined) {
+          setResolvedVisuals((prev) => (prev[key] === cached ? prev : { ...prev, [key]: cached }));
+          return;
+        }
+        resolveCityVisual(name, controller.signal).then((url) => {
+          if (!controller.signal.aborted) {
+            setResolvedVisuals((prev) => (prev[key] === url ? prev : { ...prev, [key]: url }));
+          }
+        });
+      });
+    }, 380);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeCityKey]);
+
+  const getCityVisualUrl = (cityName: string): string | null => {
+    const trimmed = (cityName || '').trim();
+    if (trimmed.length < 2) return null;
+    const cached = getCachedCityVisual(trimmed);
+    const candidate = cached !== undefined ? cached : resolvedVisuals[trimmed.toLowerCase()] ?? null;
+    if (!candidate || failedVisualUrls[candidate]) return null;
+    return candidate;
+  };
 
   const toggleStripPopover = (which: 'dates' | 'travelers' | 'timing') => {
     setShowDatePicker((prev) => (which === 'dates' ? !prev : false));
@@ -685,85 +748,116 @@ export const TripForm: React.FC<TripFormProps> = ({
                 </div>
 
                 {!isMultiCity ? (
-                  formData.destination.trim() ? (
-                    /* Single-city frameless gouache illustrated hero banner (no split bar) */
-                    <div className="group relative h-28 rounded-2xl overflow-hidden shadow-sm">
-                      <img
-                        src={getCityIllustration(formData.destination, 0)}
-                        alt={formData.destination}
-                        className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
-                      />
+                  (() => {
+                    const singleVisual = getCityVisualUrl(formData.destination);
+                    const hasVisual = Boolean(singleVisual);
+                    return (
+                      /* Single persistent container & input — never unmounts while typing */
                       <div
-                        aria-hidden="true"
-                        className="absolute inset-0 pointer-events-none"
-                        style={{
-                          background:
-                            'linear-gradient(180deg, rgba(16,26,18,0.06) 0%, rgba(16,26,18,0.16) 45%, rgba(16,26,18,0.74) 100%)',
-                        }}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => handleChange('destination', '')}
-                        aria-label="Clear destination"
-                        className="absolute top-1 right-1 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
+                        className={`group relative rounded-2xl overflow-hidden transition-all duration-300 ${
+                          hasVisual
+                            ? 'h-28 shadow-sm'
+                            : 'min-h-[52px] border border-leaf-rule bg-paper-card focus-within:border-matcha-deep'
+                        }`}
                       >
-                        <span className="w-6 h-6 rounded-full bg-ink-900/55 backdrop-blur-sm text-white flex items-center justify-center hover:bg-persimmon transition-colors">
-                          <CloseIcon className="w-3 h-3" />
-                        </span>
-                      </button>
+                        {singleVisual && (
+                          <>
+                            <img
+                              src={singleVisual}
+                              alt={formData.destination}
+                              onError={() =>
+                                setFailedVisualUrls((prev) => ({ ...prev, [singleVisual]: true }))
+                              }
+                              className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none animate-fade-in"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background:
+                                  'linear-gradient(180deg, rgba(16,26,18,0.06) 0%, rgba(16,26,18,0.18) 45%, rgba(16,26,18,0.78) 100%)',
+                              }}
+                            />
+                          </>
+                        )}
 
-                      <div className="absolute inset-x-0 bottom-0 p-3 z-10 flex items-end justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <input
-                            type="text"
-                            value={formData.destination}
-                            onChange={(e) => handleChange('destination', e.target.value)}
-                            placeholder="Where to? e.g. Lisbon, Kyoto..."
-                            aria-label="Destination"
-                            className="w-full bg-transparent text-white font-sans font-semibold text-lg leading-tight outline-none placeholder:text-white/75 drop-shadow-sm truncate"
-                          />
-                          {stripDateLabel && (
-                            <span className="block font-mono text-[11px] text-white/85 mt-0.5">
-                              {stripDateLabel}
+                        {formData.destination && (
+                          <button
+                            type="button"
+                            onClick={() => handleChange('destination', '')}
+                            aria-label="Clear destination"
+                            className={`absolute top-1 right-1 z-20 min-w-[44px] min-h-[44px] flex items-center justify-center transition-opacity ${
+                              hasVisual
+                                ? 'sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                                : 'text-ink-muted hover:text-ink-900'
+                            }`}
+                          >
+                            <span
+                              className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                                hasVisual
+                                  ? 'bg-ink-900/55 backdrop-blur-sm text-white hover:bg-persimmon'
+                                  : 'hover:bg-matcha-inset text-ink-muted hover:text-ink-900'
+                              }`}
+                            >
+                              <CloseIcon className="w-3 h-3" />
+                            </span>
+                          </button>
+                        )}
+
+                        <div
+                          className={`relative z-10 h-full flex gap-2 ${
+                            hasVisual
+                              ? 'items-end justify-between p-3 pr-11'
+                              : 'items-center px-3.5 py-1.5 pr-11'
+                          }`}
+                        >
+                          {!hasVisual && (
+                            <div
+                              className={`pointer-events-none shrink-0 ${
+                                errors.destination ? 'text-persimmon' : 'text-matcha-deep'
+                              }`}
+                            >
+                              <PinIcon className="w-4 h-4" />
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <input
+                              type="text"
+                              value={formData.destination}
+                              onChange={(e) => handleChange('destination', e.target.value)}
+                              placeholder="Where to? e.g. Lisbon, Chennai, Vegas..."
+                              aria-label="Destination"
+                              className={`w-full bg-transparent font-sans outline-none truncate ${
+                                hasVisual
+                                  ? 'text-white font-semibold text-lg leading-tight placeholder:text-white/75 drop-shadow-sm'
+                                  : 'min-h-[40px] font-medium text-base text-ink-900 placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted'
+                              }`}
+                            />
+                            {hasVisual && stripDateLabel && (
+                              <span className="block font-mono text-[11px] text-white/85 mt-0.5">
+                                {stripDateLabel}
+                              </span>
+                            )}
+                          </div>
+
+                          {hasVisual && totalSelectedDays > 0 && (
+                            <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-paper-card/90 backdrop-blur-sm text-matcha-deep shrink-0">
+                              {totalSelectedDays} {totalSelectedDays === 1 ? 'day' : 'days'}
                             </span>
                           )}
                         </div>
-                        {totalSelectedDays > 0 && (
-                          <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-full bg-paper-card/90 backdrop-blur-sm text-matcha-deep shrink-0">
-                            {totalSelectedDays} {totalSelectedDays === 1 ? 'day' : 'days'}
-                          </span>
-                        )}
                       </div>
-                    </div>
-                  ) : (
-                    /* Clean empty single-city input before typing */
-                    <div className="rounded-xl border border-leaf-rule bg-paper-card focus-within:border-matcha-deep transition-colors">
-                      <div className="relative flex items-center">
-                        <div
-                          className={`pl-3.5 pr-2 pointer-events-none ${
-                            errors.destination ? 'text-persimmon' : 'text-matcha-deep'
-                          }`}
-                        >
-                          <PinIcon className="w-4 h-4" />
-                        </div>
-                        <input
-                          type="text"
-                          value={formData.destination}
-                          onChange={(e) => handleChange('destination', e.target.value)}
-                          placeholder="Where to? e.g. Lisbon, Kyoto..."
-                          aria-label="Destination"
-                          className="w-full min-h-[48px] bg-transparent font-sans font-medium text-base text-ink-900 py-2.5 pr-4 outline-none placeholder:font-normal placeholder:text-sm placeholder:text-ink-muted"
-                        />
-                      </div>
-                    </div>
-                  )
+                    );
+                  })()
                 ) : (
-                  /* Multi-city frameless illustrated cards + drag-to-reorder + multi-handle split bar */
+                  /* Multi-city cards (verified city visual or clean editorial paper card) + drag-to-reorder + split bar */
                   <>
                     <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5">
                       {computedLegs.map((leg, idx) => {
                         const tone = ROUTE_SEGMENT_PALETTE[idx % ROUTE_SEGMENT_PALETTE.length];
+                        const legVisual = getCityVisualUrl(leg.destination);
+                        const hasVisual = Boolean(legVisual);
                         const isDragging = dragLegIdx === idx;
                         const isDragOver = dragOverLegIdx === idx && dragLegIdx !== idx;
                         const dateStr =
@@ -805,31 +899,46 @@ export const TripForm: React.FC<TripFormProps> = ({
                               setDragOverLegIdx(null);
                               setTrashActive(false);
                             }}
-                            className={`group relative flex-1 min-w-[128px] h-24 rounded-2xl overflow-hidden shadow-sm cursor-grab active:cursor-grabbing transition-all ${
-                              isDragging ? 'opacity-45 scale-[0.97]' : ''
-                            } ${
+                            className={`group relative flex-1 min-w-[128px] h-24 rounded-2xl overflow-hidden cursor-grab active:cursor-grabbing transition-all ${
+                              hasVisual
+                                ? 'shadow-sm'
+                                : 'bg-paper-card border border-leaf-rule focus-within:border-matcha-deep'
+                            } ${isDragging ? 'opacity-45 scale-[0.97]' : ''} ${
                               isDragOver
                                 ? 'ring-2 ring-matcha-deep ring-offset-2 -translate-y-0.5'
                                 : ''
                             }`}
                           >
-                            <img
-                              src={getCityIllustration(leg.destination, idx)}
-                              alt={leg.destination || `Stop ${idx + 1}`}
-                              className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
-                            />
-                            <div
-                              aria-hidden="true"
-                              className="absolute inset-0 pointer-events-none"
-                              style={{
-                                background:
-                                  'linear-gradient(180deg, rgba(16,26,18,0.04) 0%, rgba(16,26,18,0.14) 48%, rgba(16,26,18,0.74) 100%)',
-                              }}
-                            />
+                            {legVisual && (
+                              <>
+                                <img
+                                  src={legVisual}
+                                  alt={leg.destination || `Stop ${idx + 1}`}
+                                  onError={() =>
+                                    setFailedVisualUrls((prev) => ({ ...prev, [legVisual]: true }))
+                                  }
+                                  className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none animate-fade-in"
+                                />
+                                <div
+                                  aria-hidden="true"
+                                  className="absolute inset-0 pointer-events-none"
+                                  style={{
+                                    background:
+                                      'linear-gradient(180deg, rgba(16,26,18,0.04) 0%, rgba(16,26,18,0.16) 48%, rgba(16,26,18,0.78) 100%)',
+                                  }}
+                                />
+                              </>
+                            )}
 
-                            {/* Frosted day pill with tiny segment color dot */}
+                            {/* Day pill with tiny segment color dot */}
                             {totalSelectedDays >= 2 && (
-                              <span className="absolute top-2 left-2 z-10 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-paper-card/90 backdrop-blur-sm text-ink-900 shadow-sm inline-flex items-center gap-1">
+                              <span
+                                className={`absolute top-2 left-2 z-10 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                  hasVisual
+                                    ? 'bg-paper-card/90 backdrop-blur-sm text-ink-900 shadow-sm'
+                                    : 'bg-cream-canvas text-ink-900 border border-leaf-rule/70'
+                                }`}
+                              >
                                 <span
                                   className="w-1.5 h-1.5 rounded-full shrink-0"
                                   style={{ backgroundColor: tone.bg }}
@@ -848,7 +957,13 @@ export const TripForm: React.FC<TripFormProps> = ({
                               aria-label={`Remove stop ${idx + 1}${leg.destination ? ` (${leg.destination})` : ''}`}
                               className="absolute top-0 right-0 z-20 min-w-[44px] min-h-[44px] flex items-start justify-end p-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
                             >
-                              <span className="w-6 h-6 rounded-full bg-ink-900/55 backdrop-blur-sm text-white text-xs font-bold flex items-center justify-center hover:bg-persimmon transition-colors">
+                              <span
+                                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${
+                                  hasVisual
+                                    ? 'bg-ink-900/55 backdrop-blur-sm text-white hover:bg-persimmon'
+                                    : 'bg-ink-900 text-white hover:bg-persimmon'
+                                }`}
+                              >
                                 −
                               </span>
                             </button>
@@ -856,15 +971,26 @@ export const TripForm: React.FC<TripFormProps> = ({
                             {/* Bottom editable city name + dates */}
                             <div className="absolute inset-x-0 bottom-0 p-2.5 z-10">
                               <input
+                                ref={(el) => {
+                                  legInputRefs.current[idx] = el;
+                                }}
                                 type="text"
                                 value={leg.destination}
                                 onChange={(e) => handleUpdateLegCity(idx, e.target.value)}
-                                placeholder={idx === 0 ? 'First city' : 'Next city'}
+                                placeholder={idx === 0 ? 'First city' : 'Next city...'}
                                 aria-label={`Stop ${idx + 1} city`}
-                                className="w-full bg-transparent text-white font-sans font-semibold text-sm leading-tight outline-none placeholder:text-white/75 drop-shadow-sm truncate"
+                                className={`w-full bg-transparent font-sans font-semibold text-sm leading-tight outline-none truncate ${
+                                  hasVisual
+                                    ? 'text-white placeholder:text-white/75 drop-shadow-sm'
+                                    : 'text-ink-900 placeholder:font-normal placeholder:text-ink-muted'
+                                }`}
                               />
                               {dateStr && (
-                                <span className="block font-mono text-[10px] text-white/85 mt-0.5 truncate">
+                                <span
+                                  className={`block font-mono text-[10px] mt-0.5 truncate ${
+                                    hasVisual ? 'text-white/85' : 'text-ink-muted'
+                                  }`}
+                                >
                                   {dateStr}
                                 </span>
                               )}
