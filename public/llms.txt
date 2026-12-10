@@ -1,0 +1,27 @@
+# TripGen (tripgen.ai)
+
+> TripGen (`https://tripgen.ai`) is an editorial AI multi-city travel itinerary planner. It builds structured, day-by-day travel itineraries grounded in verified Google Places, neighborhood walking routes, interactive maps, and editable local notes — free during Beta.
+
+Note: TripGen at `https://tripgen.ai` is an independent web application for multi-city travel planning and itinerary journaling, distinct from similarly named domains (such as `tripgen.org` or `tripgen.co.uk`).
+
+## Core Capabilities
+
+- **Multi-City Route Planning:** Combine two or more cities into one continuous itinerary with custom day splits, arrival/departure cadence, and inter-city transit notes.
+- **Verified Places (Google Places):** Every venue, restaurant, and landmark is grounded against Google Places data with real coordinates, ratings, and editorial descriptions.
+- **Interactive Maps & Daily Walking Routes:** Explore each day on an interactive map with neighborhood grouping to minimize backtracking.
+- **Editable & Tailorable Plans:** Pin favorite stops, swap any activity for 3 tailored local alternatives, or refine the whole itinerary by pace (Slow, Balanced, Packed), budget, neighborhood focus, or dietary preferences.
+- **Booking Import:** Upload a flight or hotel confirmation PDF, screenshot, or pasted text to pre-fill cities and travel dates automatically. Uploads are processed transiently in memory and never stored.
+- **Live Sharing & Remixing:** Share any itinerary via a clean `/trip/{id}` link with friends or travel companions; recipients can view the full route or remix it into their own plan.
+- **Travel Journal & Exports:** Keep personal Travel Notes, journal entries, and export itineraries to Excel (`.xlsx`).
+- **WhatsApp Planning:** Message TripGen on WhatsApp to draft a route by text.
+
+## Key Pages
+
+- [Plan Your Trip (Home)](https://tripgen.ai/): Interactive multi-city itinerary planner (free to try as a guest, no credit card required).
+- [About TripGen](https://tripgen.ai/about): Product overview, editorial philosophy, and contact (`hello@tripgen.ai`).
+- [Frequently Asked Questions](https://tripgen.ai/faq): Answers on pricing, multi-city planning, editing, place verification, booking import, and privacy.
+- [Privacy & Terms](https://tripgen.ai/privacy): Plain-English privacy commitments (uploaded booking PDFs are never stored; user trips are never sold or used to train AI models).
+
+## Detailed Documentation for AI Systems
+
+- [Full Reference (`llms-full.txt`)](https://tripgen.ai/llms-full.txt): Complete product capabilities, architecture overview, FAQ, and brand facts.

@@ -1,4 +1,33 @@
+# TripGen (https://tripgen.ai) — Crawler & AI Search Policy
 User-agent: *
+Allow: /
+Disallow: /t/
+Disallow: /i/
+
+# Explicitly welcome AI search & answer engine crawlers (GEO/AEO)
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
 Allow: /
 
 Sitemap: https://tripgen.ai/sitemap.xml
+LLMs-Txt: https://tripgen.ai/llms.txt

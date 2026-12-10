@@ -149,66 +149,99 @@ export const TrustPagesView: React.FC<TrustPagesViewProps> = ({
             </span>
           </div>
 
-          <div className="p-6 sm:p-8 divide-y divide-leaf-rule">
-            <section className="pb-5 space-y-1.5">
-              <h1 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
-                Is TripGen free?
-              </h1>
-              <p className="text-sm text-ink-700 leading-relaxed">
-                Yes — TripGen is free during Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.
-              </p>
-            </section>
+          <div className="p-6 sm:p-8 space-y-5">
+            <h1 className="text-2xl sm:text-3xl font-sans font-semibold tracking-tight text-ink-900 leading-tight">
+              Frequently Asked Questions
+            </h1>
 
-            <section className="py-5 space-y-1.5">
-              <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
-                Can I plan multi-city trips?
-              </h2>
-              <p className="text-sm text-ink-700 leading-relaxed">
-                Yes. Tap <strong>+ Add city</strong> in the planner to combine two or more cities, choose your overall dates, and adjust how many days you spend in each stop.
-              </p>
-            </section>
+            <div className="divide-y divide-leaf-rule">
+              <section className="pb-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  Is TripGen free?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Yes — TripGen is free during Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.
+                </p>
+              </section>
 
-            <section className="py-5 space-y-1.5">
-              <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
-                Can I edit an itinerary after it is generated?
-              </h2>
-              <p className="text-sm text-ink-700 leading-relaxed">
-                Every stop can be pinned or swapped for 3 tailored alternatives, and you can use <strong>Refine Itinerary</strong> to adjust the pace, budget, neighborhood focus, or dietary preferences.
-              </p>
-            </section>
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  Can I plan multi-city trips?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Yes. Tap <strong>+ Add city</strong> in the planner to combine two or more cities, choose your overall dates, and adjust how many days you spend in each stop.
+                </p>
+              </section>
 
-            <section className="py-5 space-y-1.5">
-              <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
-                How do Booking Import and WhatsApp planning work?
-              </h2>
-              <p className="text-sm text-ink-700 leading-relaxed">
-                Use <strong>Import booking</strong> to upload a flight or hotel PDF/screenshot (or paste confirmation text) so your cities and dates pre-fill automatically. You can also message TripGen on WhatsApp to build a route by text.
-              </p>
-            </section>
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  How does TripGen prevent hallucinated or closed places?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  TripGen grounds generated stops against real Google Places data for verified locations, coordinates, and ratings, and groups each day by neighborhood so walking routes stay realistic.
+                </p>
+              </section>
 
-            <section className="pt-5 space-y-1.5">
-              <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
-                How is my booking PDF or travel data handled?
-              </h2>
-              <p className="text-sm text-ink-700 leading-relaxed">
-                Uploaded booking files are read transiently in memory to extract your dates and cities and are never stored. Read the full details on our{' '}
-                <button
-                  type="button"
-                  onClick={() => onSelectPage('PRIVACY')}
-                  className="font-semibold text-matcha-deep hover:text-matcha-hover underline underline-offset-4"
-                >
-                  Privacy &amp; Terms
-                </button>{' '}
-                page, or email{' '}
-                <a
-                  href={`mailto:${CONTACT_EMAIL}`}
-                  className="font-semibold text-matcha-deep hover:text-matcha-hover underline underline-offset-4"
-                >
-                  {CONTACT_EMAIL}
-                </a>
-                .
-              </p>
-            </section>
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  How is TripGen different from asking ChatGPT for an itinerary?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Instead of a static wall of text, TripGen builds a structured day-by-day itinerary with verified places on an interactive map, one-tap stop swapping for 3 local alternatives, booking PDF import, Excel export, and shareable links friends can remix.
+                </p>
+              </section>
+
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  Can I edit an itinerary after it is generated?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Every stop can be pinned or swapped for 3 tailored alternatives, and you can use <strong>Refine Itinerary</strong> to adjust the pace, budget, neighborhood focus, or dietary preferences.
+                </p>
+              </section>
+
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  How do Booking Import and WhatsApp planning work?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Use <strong>Import booking</strong> to upload a flight or hotel PDF/screenshot (or paste confirmation text) so your cities and dates pre-fill automatically. You can also message TripGen on WhatsApp to build a route by text.
+                </p>
+              </section>
+
+              <section className="py-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  Can I share or export my itinerary?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Yes. Click <strong>Share Itinerary</strong> to create a live link friends can view or remix into their own trip, or export your schedule to Excel (<code>.xlsx</code>).
+                </p>
+              </section>
+
+              <section className="pt-5 space-y-1.5">
+                <h2 className="text-base sm:text-lg font-sans font-semibold text-ink-900">
+                  How is my booking PDF or travel data handled?
+                </h2>
+                <p className="text-sm text-ink-700 leading-relaxed">
+                  Uploaded booking files are read transiently in memory to extract your dates and cities and are never stored. Read the full details on our{' '}
+                  <button
+                    type="button"
+                    onClick={() => onSelectPage('PRIVACY')}
+                    className="font-semibold text-matcha-deep hover:text-matcha-hover underline underline-offset-4"
+                  >
+                    Privacy &amp; Terms
+                  </button>{' '}
+                  page, or email{' '}
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    className="font-semibold text-matcha-deep hover:text-matcha-hover underline underline-offset-4"
+                  >
+                    {CONTACT_EMAIL}
+                  </a>
+                  .
+                </p>
+              </section>
+            </div>
           </div>
         </article>
       )}

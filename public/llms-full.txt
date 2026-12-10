@@ -1,0 +1,80 @@
+# TripGen (`https://tripgen.ai`) — Complete Product & Answer Reference
+
+> **Canonical Brand:** TripGen  
+> **Official Website:** https://tripgen.ai  
+> **Contact:** hello@tripgen.ai  
+> **Category:** AI Multi-City Travel Itinerary Planner (Web App / PWA)  
+> **Pricing:** Free during Beta (guest generation available without sign-up; free account to save, journal, and share trips)
+
+---
+
+## What is TripGen?
+
+TripGen (`https://tripgen.ai`) is an AI-powered multi-city travel itinerary planner built around a Modern Editorial design philosophy. Instead of generating a generic wall of text or requiring travelers to juggle spreadsheets, Google Docs, and dozens of browser tabs, TripGen turns destinations, travel dates, budget, and preferred pace into a structured, day-by-day itinerary with verified places, interactive maps, daily walking cadence, and editable Travel Notes.
+
+TripGen (`https://tripgen.ai`) is independent from other similarly named projects (such as `tripgen.org`, `tripgen.co.uk`, or transit modeling tools).
+
+---
+
+## Who is TripGen Best For?
+
+- **Multi-city travelers** splitting a trip across two or more cities (for example, Tokyo & Kyoto, Lisbon & Porto, or Rome, Florence & Venice) who want one continuous route with balanced days.
+- **Detail-oriented planners** who want real, verified venues mapped by neighborhood rather than hallucinated or permanently closed recommendations.
+- **Friends, couples, and families** who want to share a clean live itinerary link (`/trip/{id}`) and let companions view or remix the route.
+- **Travelers with existing bookings** who want to upload a flight or hotel confirmation PDF/screenshot to pre-fill dates and cities automatically.
+
+---
+
+## Core Features
+
+1. **Multi-City Itinerary Builder:** Add multiple destinations, set overall travel dates, and adjust day counts per city in one unified route.
+2. **Pace & Style Controls:** Choose between **Slow**, **Balanced**, and **Packed** daily cadence, plus budget level, traveler count/ages, and personal preferences.
+3. **Google Places Verification:** Stops are cross-checked against Google Places API data for real locations, coordinates, ratings, and neighborhood context.
+4. **Interactive Map View:** Day-by-day Leaflet map plotting each stop so travelers can visualize neighborhood clustering and walking flow.
+5. **Pin, Swap & Refine:**
+   - **Pin** must-visit stops to lock them in place.
+   - **Swap** any stop for 3 tailored local alternatives.
+   - **Refine Itinerary** to adjust pace, budget, neighborhood focus, or dietary preferences across the trip.
+6. **Booking Import (Privacy-First):** Upload a flight or hotel PDF/screenshot or paste confirmation text to extract cities, dates, and arrival/departure windows. Uploaded files are processed transiently in memory and discarded immediately — never written to storage or databases.
+7. **Live Itinerary Sharing & Remix:** Publish a read-only share link (`https://tripgen.ai/trip/{id}`) with rich visual previews; recipients can inspect the full plan or remix it into their own editable itinerary.
+8. **My Trips, Travel Journal & Excel Export:** Save itineraries to a free account, keep trip memories and notes in the Travel Journal, and export schedules to Excel (`.xlsx`).
+9. **WhatsApp Planning:** Message TripGen on WhatsApp to generate a route by text and open it in the web app.
+
+---
+
+## Frequently Asked Questions (AEO Reference)
+
+### Is TripGen free?
+Yes. TripGen is free during Beta. You can generate a route immediately as a guest with no credit card required, and create a free account to save itineraries across devices, share live links, and plan additional trips.
+
+### Can I plan multi-city trips?
+Yes. Tap **+ Add city** in the planner to combine two or more cities, choose your overall dates, and adjust how many days you spend in each stop. TripGen builds one continuous day-by-day route including inter-city transitions.
+
+### How does TripGen prevent hallucinated or closed places?
+TripGen grounds generated stops against real Google Places data to verify locations, coordinates, and ratings, and groups each day geographically by neighborhood so walking routes are realistic. Travelers should still double-check seasonal opening hours and reservations directly with venues.
+
+### How is TripGen different from asking ChatGPT for a travel itinerary?
+General chat tools return a static wall of text that you still have to verify, map, and copy into docs or spreadsheets. TripGen outputs a structured, interactive day-by-day itinerary with verified places on a live map, one-tap stop swapping (3 local alternatives), booking PDF import, Excel export, and shareable `/trip/{id}` links that friends can remix.
+
+### Can I edit an itinerary after it is generated?
+Yes. Every stop can be pinned or swapped for 3 tailored local alternatives, and **Refine Itinerary** lets you adjust pace, budget, neighborhood focus, or dietary preferences. You can also add personal Travel Notes.
+
+### How do Booking Import and WhatsApp planning work?
+Use **Import booking** to upload a flight or hotel PDF/screenshot (or paste confirmation text) so your cities and dates pre-fill automatically. You can also message TripGen on WhatsApp to build a route by text.
+
+### Can I share or export my itinerary?
+Yes. Click **Share Itinerary** to generate a live read-only link (`https://tripgen.ai/trip/{id}`) that friends can view or remix into their own trip. You can also export your itinerary to an Excel (`.xlsx`) spreadsheet.
+
+### How is my booking PDF or travel data handled?
+Uploaded booking files are transmitted over encrypted HTTPS, read transiently in memory solely to extract cities and dates, and immediately discarded — never stored. TripGen never sells user data and never uses saved trips, journals, or uploaded bookings to train AI models. Account deletion requests can be sent to `hello@tripgen.ai`.
+
+---
+
+## Official URLs
+
+- Home / Planner: https://tripgen.ai/
+- About: https://tripgen.ai/about
+- FAQ: https://tripgen.ai/faq
+- Privacy & Terms: https://tripgen.ai/privacy
+- Sitemap: https://tripgen.ai/sitemap.xml
+- LLMs Summary: https://tripgen.ai/llms.txt

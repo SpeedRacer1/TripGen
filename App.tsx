@@ -176,6 +176,36 @@ const App: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const isSharedTripPath = /^\/trip\/[A-Za-z0-9_-]{4,128}\/?$/.test(window.location.pathname);
+    if (isSharedTripPath) return;
+
+    const ROUTE_META: Partial<Record<ViewState, { title: string; canonical: string }>> = {
+      ABOUT: {
+        title: 'About TripGen — Editorial AI Multi-City Travel Planner',
+        canonical: 'https://tripgen.ai/about',
+      },
+      FAQ: {
+        title: 'FAQ — TripGen AI Multi-City Travel Itinerary Planner',
+        canonical: 'https://tripgen.ai/faq',
+      },
+      PRIVACY: {
+        title: 'Privacy & Terms — TripGen',
+        canonical: 'https://tripgen.ai/privacy',
+      },
+    };
+    const meta = ROUTE_META[view] ?? {
+      title: 'TripGen — AI Multi-City Travel Itinerary Planner',
+      canonical: 'https://tripgen.ai/',
+    };
+    document.title = meta.title;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl) {
+      canonicalEl.setAttribute('href', meta.canonical);
+    }
+  }, [view]);
+
   // Native UI Global State
   const [globalToast, setGlobalToast] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<{

@@ -108,14 +108,17 @@ async function fetchSharedTripMeta(tripId) {
 
     const destination = getFirestoreString(formData.destination).trim();
     const tripTitle = getFirestoreString(primaryOption.tripTitle).trim();
+    const tripSummary = getFirestoreString(primaryOption.summary).trim();
     const schedule = getFirestoreArray(primaryOption.schedule);
 
     const dayCount = schedule.length;
     let stopCount = 0;
     let heroImage = '';
+    const daySummaries = [];
 
-    for (const dayItem of schedule) {
-      const dayFields = getFirestoreMap(dayItem);
+    for (let idx = 0; idx < schedule.length; idx++) {
+      const dayFields = getFirestoreMap(schedule[idx]);
+      const dayLabel = getFirestoreString(dayFields.day).trim() || `Day ${idx + 1}`;
       const dayStops = [
         ...getFirestoreArray(dayFields.morning),
         ...getFirestoreArray(dayFields.afternoon),
@@ -123,16 +126,19 @@ async function fetchSharedTripMeta(tripId) {
         ...getFirestoreArray(dayFields.activities),
       ];
       stopCount += dayStops.length;
-      if (!heroImage) {
-        for (const stopItem of dayStops) {
-          const stopFields = getFirestoreMap(stopItem);
+      const stopTitles = [];
+      for (const stopItem of dayStops) {
+        const stopFields = getFirestoreMap(stopItem);
+        const stopTitle = getFirestoreString(stopFields.title).trim();
+        if (stopTitle) stopTitles.push(stopTitle);
+        if (!heroImage) {
           const photoUrl = getFirestoreString(stopFields.photoUrl).trim();
           if (photoUrl.startsWith('https://')) {
             heroImage = photoUrl;
-            break;
           }
         }
       }
+      daySummaries.push({ day: dayLabel, stops: stopTitles });
     }
 
     const displayTitle = tripTitle
@@ -153,14 +159,73 @@ async function fetchSharedTripMeta(tripId) {
         ? `${descParts.join(' · ')} with daily walking routes & local notes. View or remix free on TripGen.`
         : 'Explore this curated travel itinerary with verified places and daily walking routes on TripGen.';
 
+    const canonicalUrl = `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}`;
+    const imageUrl = heroImage
+      ? `${SITE_ORIGIN}/card-image/${encodeURIComponent(tripId)}.jpg`
+      : DEFAULT_OG_IMAGE;
+
+    const itineraryItems = [];
+    let pos = 1;
+    for (const d of daySummaries) {
+      for (const title of d.stops) {
+        itineraryItems.push({
+          '@type': 'ListItem',
+          position: pos++,
+          name: `${d.day}: ${title}`,
+        });
+      }
+    }
+
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'TouristTrip',
+      name: tripTitle || displayTitle,
+      description: tripSummary || displayDescription,
+      url: canonicalUrl,
+      image: imageUrl,
+      provider: {
+        '@type': 'Organization',
+        name: 'TripGen',
+        url: `${SITE_ORIGIN}/`,
+      },
+      ...(itineraryItems.length > 0
+        ? {
+            itinerary: {
+              '@type': 'ItemList',
+              numberOfItems: itineraryItems.length,
+              itemListElement: itineraryItems.slice(0, 40),
+            },
+          }
+        : {}),
+    };
+
+    const daysHtml = daySummaries
+      .map(
+        (d) =>
+          `<section style="margin-bottom:16px;"><h2 style="font-size:18px;margin:0 0 6px;">${escapeHtml(
+            d.day
+          )}</h2><ul style="padding-left:20px;margin:0;">${d.stops
+            .map((s) => `<li>${escapeHtml(s)}</li>`)
+            .join('')}</ul></section>`
+      )
+      .join('');
+
+    const fallbackHtml = `<main style="max-width:760px;margin:0 auto;padding:48px 24px;font-family:'Instrument Sans',system-ui,sans-serif;color:#101A12;background:#F6F8F2;line-height:1.6;"><p style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#166534;margin:0 0 8px;">TRIPGEN SHARED ITINERARY</p><h1 style="font-family:'Newsreader',Georgia,serif;font-size:32px;line-height:1.2;margin:0 0 12px;">${escapeHtml(
+      tripTitle || displayTitle
+    )}</h1><p style="font-size:16px;color:#28382B;margin:0 0 24px;">${escapeHtml(
+      tripSummary || displayDescription
+    )}</p>${daysHtml}<p style="margin-top:24px;"><a href="${escapeHtml(
+      SITE_ORIGIN
+    )}/" style="color:#166534;">Plan or remix your own multi-city itinerary on TripGen</a></p></main>`;
+
     return {
       title: displayTitle,
       description: displayDescription,
-      image: heroImage
-        ? `${SITE_ORIGIN}/card-image/${encodeURIComponent(tripId)}.jpg`
-        : DEFAULT_OG_IMAGE,
+      image: imageUrl,
       rawHeroImage: heroImage,
-      url: `${SITE_ORIGIN}/trip/${encodeURIComponent(tripId)}`,
+      url: canonicalUrl,
+      jsonLd,
+      fallbackHtml,
     };
   } catch {
     return null;
@@ -277,13 +342,17 @@ async function renderBrandedCardImage(tripId) {
   }
 }
 
+function serializeJsonLd(data) {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 function injectOgMetadata(html, meta) {
   const safeTitle = escapeHtml(meta.title);
   const safeDesc = escapeHtml(meta.description);
-  const safeImage = escapeHtml(meta.image);
+  const safeImage = escapeHtml(meta.image || DEFAULT_OG_IMAGE);
   const safeUrl = escapeHtml(meta.url);
 
-  return html
+  let out = html
     .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
     .replace(
       /<meta\s+name="title"\s+content="[^"]*"\s*\/?>/i,
@@ -292,6 +361,10 @@ function injectOgMetadata(html, meta) {
     .replace(
       /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
       `<meta name="description" content="${safeDesc}">`
+    )
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${safeUrl}" />`
     )
     .replace(
       /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
@@ -329,7 +402,149 @@ function injectOgMetadata(html, meta) {
       /<meta\s+name="twitter:image:alt"\s+content="[^"]*"\s*\/?>/i,
       `<meta name="twitter:image:alt" content="${safeTitle}" />`
     );
+
+  if (meta.robots) {
+    out = out.replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="robots" content="${escapeHtml(meta.robots)}">`
+    );
+  }
+
+  if (meta.jsonLd) {
+    out = out.replace(
+      /<script\s+id="tripgen-jsonld"\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
+      `<script id="tripgen-jsonld" type="application/ld+json">${serializeJsonLd(meta.jsonLd)}</script>`
+    );
+  }
+
+  if (meta.fallbackHtml) {
+    out = out.replace(
+      /<!--SSR_FALLBACK_START-->[\s\S]*?<!--SSR_FALLBACK_END-->/i,
+      `<!--SSR_FALLBACK_START-->${meta.fallbackHtml}<!--SSR_FALLBACK_END-->`
+    );
+  }
+
+  return out;
 }
+
+const STATIC_PAGE_META = {
+  '/about': {
+    title: 'About TripGen — Editorial AI Multi-City Travel Planner',
+    description:
+      'Learn how TripGen (tripgen.ai) turns destinations, dates, and pace into structured multi-city travel itineraries with verified places and interactive maps.',
+    url: `${SITE_ORIGIN}/about`,
+    image: DEFAULT_OG_IMAGE,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'AboutPage',
+      name: 'About TripGen',
+      url: `${SITE_ORIGIN}/about`,
+      mainEntity: {
+        '@type': 'Organization',
+        name: 'TripGen',
+        url: `${SITE_ORIGIN}/`,
+        email: 'hello@tripgen.ai',
+        description:
+          'TripGen (tripgen.ai) is an editorial AI multi-city travel itinerary planner grounded in verified places, neighborhood geography, and walking cadence.',
+      },
+    },
+    fallbackHtml: `<main style="max-width:760px;margin:0 auto;padding:48px 24px;font-family:'Instrument Sans',system-ui,sans-serif;color:#101A12;background:#F6F8F2;line-height:1.6;"><p style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#166534;margin:0 0 8px;">ABOUT TRIPGEN</p><h1 style="font-family:'Newsreader',Georgia,serif;font-size:34px;line-height:1.15;margin:0 0 12px;">Thoughtful multi-city itineraries, without the tab overload.</h1><p>TripGen turns a destination, your travel dates, and your preferred pace into a realistic, day-by-day itinerary — grounded in real places, neighborhood geography, and walking cadence.</p><p>Whether you are splitting a week across Lisbon &amp; Porto or planning a first trip to Japan, TripGen handles the logistics and day balance so you can focus on pinning favorites, swapping stops, and sharing the route with travel companions.</p><ul><li><strong>Multi-city ready:</strong> Combine cities and balance days across stops in one continuous route.</li><li><strong>Easy to tailor:</strong> Swap individual stops for 3 local alternatives or refine the whole pace.</li><li><strong>Built for sharing:</strong> Send a live itinerary link to friends or remix a shared route into your own.</li></ul><p>Contact: <a href="mailto:hello@tripgen.ai" style="color:#166534;">hello@tripgen.ai</a> · <a href="/" style="color:#166534;">Plan Your Trip</a> · <a href="/faq" style="color:#166534;">Read FAQ</a></p></main>`,
+  },
+  '/faq': {
+    title: 'FAQ — TripGen AI Multi-City Travel Itinerary Planner',
+    description:
+      'Answers to common questions about TripGen: free Beta access, multi-city planning, Google Places verification, stop swapping, booking import, and privacy.',
+    url: `${SITE_ORIGIN}/faq`,
+    image: DEFAULT_OG_IMAGE,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      url: `${SITE_ORIGIN}/faq`,
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'Is TripGen free?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes — TripGen is free during Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can I plan multi-city trips?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. Tap + Add city in the planner to combine two or more cities, choose your overall dates, and adjust how many days you spend in each stop.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How does TripGen prevent hallucinated or closed places?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'TripGen grounds generated stops against real Google Places data for verified locations, coordinates, and ratings, and groups each day by neighborhood so walking routes stay realistic.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How is TripGen different from asking ChatGPT for an itinerary?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Instead of a static wall of text, TripGen builds a structured day-by-day itinerary with verified places on an interactive map, one-tap stop swapping for 3 local alternatives, booking PDF import, Excel export, and shareable links friends can remix.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can I edit an itinerary after it is generated?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Every stop can be pinned or swapped for 3 tailored alternatives, and you can use Refine Itinerary to adjust the pace, budget, neighborhood focus, or dietary preferences.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How do Booking Import and WhatsApp planning work?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Use Import booking to upload a flight or hotel PDF/screenshot (or paste confirmation text) so your cities and dates pre-fill automatically. You can also message TripGen on WhatsApp to build a route by text.',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'Can I share or export my itinerary?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Yes. Click Share Itinerary to create a live link friends can view or remix into their own trip, or export your schedule to Excel (.xlsx).',
+          },
+        },
+        {
+          '@type': 'Question',
+          name: 'How is my booking PDF or travel data handled?',
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: 'Uploaded booking files are read transiently in memory to extract your dates and cities and are never stored. TripGen never sells your data or uses it to train AI models.',
+          },
+        },
+      ],
+    },
+    fallbackHtml: `<main style="max-width:760px;margin:0 auto;padding:48px 24px;font-family:'Instrument Sans',system-ui,sans-serif;color:#101A12;background:#F6F8F2;line-height:1.6;"><p style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#166534;margin:0 0 8px;">FREQUENTLY ASKED QUESTIONS</p><h1 style="font-family:'Newsreader',Georgia,serif;font-size:34px;line-height:1.15;margin:0 0 20px;">TripGen FAQ</h1><h2>Is TripGen free?</h2><p>Yes — TripGen is free during Beta. You can generate a route immediately as a guest, and create a free account to save itineraries across devices, share live links, and plan additional trips.</p><h2>Can I plan multi-city trips?</h2><p>Yes. Tap + Add city in the planner to combine two or more cities, choose your overall dates, and adjust how many days you spend in each stop.</p><h2>How does TripGen prevent hallucinated or closed places?</h2><p>TripGen grounds generated stops against real Google Places data for verified locations, coordinates, and ratings, and groups each day by neighborhood so walking routes stay realistic.</p><h2>How is TripGen different from asking ChatGPT for an itinerary?</h2><p>Instead of a static wall of text, TripGen builds a structured day-by-day itinerary with verified places on an interactive map, one-tap stop swapping for 3 local alternatives, booking PDF import, Excel export, and shareable links friends can remix.</p><h2>Can I edit an itinerary after it is generated?</h2><p>Every stop can be pinned or swapped for 3 tailored alternatives, and you can use Refine Itinerary to adjust the pace, budget, neighborhood focus, or dietary preferences.</p><h2>How do Booking Import and WhatsApp planning work?</h2><p>Use Import booking to upload a flight or hotel PDF/screenshot (or paste confirmation text) so your cities and dates pre-fill automatically. You can also message TripGen on WhatsApp to build a route by text.</p><h2>Can I share or export my itinerary?</h2><p>Yes. Click Share Itinerary to create a live link friends can view or remix into their own trip, or export your schedule to Excel (.xlsx).</p><h2>How is my booking PDF or travel data handled?</h2><p>Uploaded booking files are read transiently in memory to extract your dates and cities and are never stored. Read more on <a href="/privacy" style="color:#166534;">Privacy &amp; Terms</a>.</p></main>`,
+  },
+  '/privacy': {
+    title: 'Privacy & Terms — TripGen',
+    description:
+      'Plain-English privacy policy and Beta terms for TripGen (tripgen.ai). Uploaded booking PDFs are never stored; your trips are never sold or used to train AI models.',
+    url: `${SITE_ORIGIN}/privacy`,
+    image: DEFAULT_OG_IMAGE,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: 'TripGen Privacy & Terms',
+      url: `${SITE_ORIGIN}/privacy`,
+      isPartOf: { '@type': 'WebSite', name: 'TripGen', url: `${SITE_ORIGIN}/` },
+    },
+    fallbackHtml: `<main style="max-width:760px;margin:0 auto;padding:48px 24px;font-family:'Instrument Sans',system-ui,sans-serif;color:#101A12;background:#F6F8F2;line-height:1.6;"><p style="font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#166534;margin:0 0 8px;">PRIVACY &amp; TERMS</p><h1 style="font-family:'Newsreader',Georgia,serif;font-size:34px;line-height:1.15;margin:0 0 12px;">Your trips and bookings belong to you.</h1><p>Uploaded flight and hotel PDFs are processed transiently in memory solely to extract cities and dates and are never stored. TripGen never sells your personal information and never uses saved trips, journals, or uploaded bookings to train AI models.</p><p>Contact <a href="mailto:hello@tripgen.ai" style="color:#166534;">hello@tripgen.ai</a> for data or account deletion requests.</p></main>`,
+  },
+};
 
 function sendBody(req, res, statusCode, contentType, bodyBuffer, extraHeaders = {}) {
   const acceptEncoding = String(req.headers['accept-encoding'] || '');
@@ -418,7 +633,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 1. Dynamic per-trip Open Graph route: /trip/:tripId
+    // 1. Dynamic per-trip Open Graph, TouristTrip JSON-LD & fallback HTML route: /trip/:tripId
     const tripMatch = pathname.match(/^\/trip\/([A-Za-z0-9_-]{4,128})\/?$/);
     if (tripMatch) {
       const tripId = tripMatch[1];
@@ -426,6 +641,17 @@ const server = http.createServer(async (req, res) => {
       const html = meta ? injectOgMetadata(INDEX_HTML, meta) : INDEX_HTML;
       sendBody(req, res, 200, 'text/html; charset=utf-8', Buffer.from(html, 'utf8'), {
         'Cache-Control': 'public, max-age=300',
+      });
+      return;
+    }
+
+    // 1b. Static editorial trust pages: /about, /faq, /privacy, /terms
+    const normalizedPath = pathname.replace(/\/+$/, '').toLowerCase();
+    const trustMetaKey = normalizedPath === '/terms' ? '/privacy' : normalizedPath;
+    if (STATIC_PAGE_META[trustMetaKey]) {
+      const html = injectOgMetadata(INDEX_HTML, STATIC_PAGE_META[trustMetaKey]);
+      sendBody(req, res, 200, 'text/html; charset=utf-8', Buffer.from(html, 'utf8'), {
+        'Cache-Control': 'public, max-age=3600',
       });
       return;
     }
@@ -461,8 +687,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 3. SPA fallback
-    sendBody(req, res, 200, 'text/html; charset=utf-8', Buffer.from(INDEX_HTML, 'utf8'), {
+    // 3. SPA fallback (mark unknown paths noindex to prevent soft-404 crawl pollution)
+    const fallbackHtml = INDEX_HTML.replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      '<meta name="robots" content="noindex, follow">'
+    );
+    sendBody(req, res, 200, 'text/html; charset=utf-8', Buffer.from(fallbackHtml, 'utf8'), {
       'Cache-Control': 'no-cache',
     });
   } catch (err) {
