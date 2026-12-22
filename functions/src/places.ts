@@ -75,15 +75,13 @@ const PLACES_FIELD_MASK = [
   "places.displayName",
   "places.formattedAddress",
   "places.location",
-  "places.rating",
-  "places.userRatingCount",
   "places.googleMapsUri",
   "places.photos",
 ].join(",");
 
-const PLACE_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+const PLACE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const PHOTO_URI_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (photoUri is short-lived)
+const PHOTO_URI_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (reduces redundant photo media refreshes)
 const SEARCH_TIMEOUT_MS = 4000;
 const PHOTO_TIMEOUT_MS = 3000;
 

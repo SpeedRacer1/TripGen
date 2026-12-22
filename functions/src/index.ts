@@ -19,7 +19,7 @@ const adminAuth = getAuth();
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 const googlePlacesApiKey = defineSecret("GOOGLE_PLACES_API_KEY");
 
-const GUEST_DAILY_LIMIT = 5;
+const GUEST_DAILY_LIMIT = 2;
 const USER_DAILY_LIMIT = 15;
 const GUEST_SWAP_DAILY_LIMIT = 6;
 const USER_SWAP_DAILY_LIMIT = 60;
